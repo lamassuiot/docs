@@ -82,6 +82,23 @@ Desde esta vista también se accede a las acciones más habituales:
 - **Sign / Verify** para probar operaciones criptográficas sobre la clave.
 - **Delete Key** para eliminar la clave del sistema.
 
+## Identificadores y alias de una clave
+
+Cada clave lleva varios identificadores:
+
+- **`id`**: un UUID que asigna la base de datos al registrar la clave. Nunca cambia.
+- **`digest`**: una huella SHA-256 de 64 dígitos hexadecimales de la clave pública de la clave.
+- **`key_id`**: el nombre que la clave lleva dentro de su motor criptográfico — la consola lo muestra como **Key Name**. Las claves de CA anteriores al KMS conservan su SKI como `key_id` hasta que se normalizan.
+- **Aliases**: nombres alternativos que el operador define para la clave.
+
+Cualquier parámetro de ruta de la API que tome una clave acepta el `id`, el `digest`, el `key_id`, un alias o una URI PKCS#11. El KMS resuelve lo que pases en este orden: una URI `pkcs11:` — el motor sale del token ID de la URI —, después `id`, después `digest`, después `key_id` y por último el alias. Un valor con forma de UUID o de 64 dígitos hexadecimales coincide sin distinguir mayúsculas de minúsculas y se lee siempre como `id` o `digest`, nunca como alias: un `id` o `digest` que no coincida con nada devuelve `404` y no se reintenta como alias.
+
+Un `digest` o un `key_id` puede estar en varios motores a la vez. Cuando ocurre, no nombra una única clave: el KMS devuelve `400` con el mensaje `keyID is held by several engines: identify the key by its pkcs11 URI or one of its aliases`. El `id`, en cambio, nombra siempre exactamente una clave. Los despliegues con un solo motor no se ven afectados.
+
+Los alias tienen sus propias reglas: un alias no debe ser un UUID (con ninguna combinación de mayúsculas y minúsculas), 64 dígitos hexadecimales (con ninguna) ni empezar por `pkcs11:`, porque los identificadores con esas formas nunca se leen como alias. También se rechaza un alias igual al `key_id` de otra clave, ya que el `key_id` ganaría al resolver. Un SKI SHA-1 de 40 dígitos hexadecimales sigue siendo un alias válido.
+
+Un motor guarda cada clave pública una sola vez: almacenar la misma clave pública dos veces en un motor se rechaza con `409`. La misma clave pública en dos motores distintos está permitida — cada motor custodia su propia copia.
+
 ## Crear o importar claves
 
 Necesitas permisos de administración de claves y un motor accesible. El perfil de emisión debe admitir el algoritmo que eliges si la clave va a utilizarse en una CA o CSR. Abre **Create New Key** y elige generación o importación.
@@ -114,6 +131,8 @@ En el asistente, elige **Import Existing Key Pair** y completa los campos solici
 - **Metadata**: información adicional opcional.
 - **Private Key (PEM)**: clave privada en formato PEM.
 
+Importar una clave privada cuya clave pública ya custodia el motor de destino falla con `409` y nombra el registro existente (`engine <engine> stores this public key as key <key_id>`). Importar la misma clave pública en un motor distinto está permitido. Volver a importar una clave privada en el motor donde su clave pública ya está registrada bajo su nombre de digest la readjunta a ese registro existente, conservando su nombre, sus alias, sus etiquetas y sus metadatos.
+
 Si la importación termina correctamente, abre el registro, comprueba motor y clave pública y realiza una firma de prueba. Una clave no exportable en un HSM no puede cargarse mediante este formulario PEM: configura el acceso al motor y comprueba cómo se registra la clave existente. Revisa dependencias y recursos que puedan haberse creado en el proveedor si una operación falla a mitad.
 
 ## Operaciones sobre una clave
@@ -127,7 +146,7 @@ La pantalla **View Details** concentra la información técnica y administrativa
 En la pestaña **Overview** se muestran, entre otros, estos campos:
 
 - **Key Name**: nombre descriptivo.
-- **Key Identifier**: identificador único del sistema. Lamassu utiliza formatos de ID basados en PKCS11.
+- **Key Identifier**: el `id` de la clave (un UUID que asignó la base de datos), su `digest` (una huella de 64 dígitos hexadecimales de la clave pública) y su `key_id` (el nombre que la clave lleva dentro de su motor). Consulta [Identificadores y alias de una clave](#identificadores-y-alias-de-una-clave).
 - **Tags**: etiquetas asociadas.
 - **Aliases**: nombres alternativos.
 - **Crypto Engine**: motor en el que reside la clave.

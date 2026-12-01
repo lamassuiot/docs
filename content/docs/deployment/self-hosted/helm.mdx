@@ -158,7 +158,7 @@ These credentials all move into Secrets: crypto-engine settings and other values
 
 ### AWS connector credentials
 
-For `awsiot` connectors that authenticate with an IAM user's access keys instead of a workload identity, the optional `credentialsSecret` block under `services.connectors.<connector-id>` injects the AWS credentials from a Secret:
+For `awsiot` connectors that authenticate with AWS access keys instead of a workload identity, the optional `credentialsSecret` block under `services.connectors.<connector-id>` injects the AWS credentials from a Secret:
 
 ```yaml
 services:
@@ -172,7 +172,7 @@ services:
         name: lamassu-aws-connector
 ```
 
-- All keys are read from the one Secret named by `credentialsSecret.name`, in the release namespace. `accessKeyIDKey` (default `access_key_id`) and `secretAccessKeyKey` (default `secret_access_key`) point at its data keys; `sessionTokenKey` is optional and injects `AWS_SESSION_TOKEN` only when set.
+- All keys are read from the one Secret named by `credentialsSecret.name`, in the release namespace. `accessKeyIDKey` (default `access_key_id`) and `secretAccessKeyKey` (default `secret_access_key`) point at its data keys. For temporary credentials, set `credentialsSecret.sessionTokenKey` to the data key that holds the session token, for example `session_token`. There is no default for this field; leave it unset if your credentials have no session token.
 - The chart injects `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` — plus `AWS_SESSION_TOKEN` when `sessionTokenKey` is set — into that connector's pod only. While `credentialsSecret` is set, the inline `access_key_id`, `secret_access_key` and `session_token` entries are omitted from that connector's ConfigMap; other credential settings, such as `auth_method` and `region`, keep their values-file configuration.
 - `credentialsSecret` requires `credentials.auth_method: default` (or unset, which defaults to `default`). Any other auth method, such as `static`, fails rendering with: `AWS connector "<id>": credentialsSecret requires credentials.auth_method: default`.
 - Connectors that use IAM workload identity — IRSA, EKS Pod Identity or the SDK default credential chain — need no `credentialsSecret`: nothing changes for them. KMS crypto-engine authentication is unchanged, and this chart does not support per-engine KMS Secret references.

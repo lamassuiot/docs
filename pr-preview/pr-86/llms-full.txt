@@ -433,7 +433,7 @@ For production, manage the Secrets with the External Secrets Operator (ESO), whi
 </div>
 
 <div className="lm-diff-ins lm-diff-block">
-  For `awsiot` connectors that authenticate with an IAM user's access keys instead of a workload identity, the optional `credentialsSecret` block under `services.connectors.<connector-id>` injects the AWS credentials from a Secret:
+  For `awsiot` connectors that authenticate with AWS access keys instead of a workload identity, the optional `credentialsSecret` block under `services.connectors.<connector-id>` injects the AWS credentials from a Secret:
 </div>
 
 <div className="lm-diff-ins lm-diff-block">
@@ -451,7 +451,7 @@ For production, manage the Secrets with the External Secrets Operator (ESO), whi
 </div>
 
 <div className="lm-diff-ins lm-diff-block">
-  * All keys are read from the one Secret named by `credentialsSecret.name`, in the release namespace. `accessKeyIDKey` (default `access_key_id`) and `secretAccessKeyKey` (default `secret_access_key`) point at its data keys; `sessionTokenKey` is optional and injects `AWS_SESSION_TOKEN` only when set.
+  * All keys are read from the one Secret named by `credentialsSecret.name`, in the release namespace. `accessKeyIDKey` (default `access_key_id`) and `secretAccessKeyKey` (default `secret_access_key`) point at its data keys. For temporary credentials, set `credentialsSecret.sessionTokenKey` to the data key that holds the session token, for example `session_token`. There is no default for this field; leave it unset if your credentials have no session token.
   * The chart injects `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` — plus `AWS_SESSION_TOKEN` when `sessionTokenKey` is set — into that connector's pod only. While `credentialsSecret` is set, the inline `access_key_id`, `secret_access_key` and `session_token` entries are omitted from that connector's ConfigMap; other credential settings, such as `auth_method` and `region`, keep their values-file configuration.
   * `credentialsSecret` requires `credentials.auth_method: default` (or unset, which defaults to `default`). Any other auth method, such as `static`, fails rendering with: `AWS connector "<id>": credentialsSecret requires credentials.auth_method: default`.
   * Connectors that use IAM workload identity — IRSA, EKS Pod Identity or the SDK default credential chain — need no `credentialsSecret`: nothing changes for them. KMS crypto-engine authentication is unchanged, and this chart does not support per-engine KMS Secret references.
@@ -5503,8 +5503,8 @@ services:
 </div>
 
 <div className="lm-diff-ins lm-diff-block">
-  1. Create a Secret in the release namespace with the `access_key_id` and `secret_access_key` data keys — and the session token in the same Secret for temporary credentials. With ESO, wait for the synchronization and confirm the key names.
-  2. Add `credentialsSecret.name` to the connector and set `credentials.auth_method: default` (custom key names only when you need them). See [AWS connector credentials](/docs/deployment/self-hosted/helm#aws-connector-credentials).
+  1. Create a Secret in the release namespace with the `access_key_id` and `secret_access_key` data keys. For temporary credentials, also store the session token in the same Secret under the `session_token` data key. With ESO, wait for the synchronization and confirm the key names.
+  2. Add `credentialsSecret.name` to the connector and set `credentials.auth_method: default`. For temporary credentials, also set `credentialsSecret.sessionTokenKey: session_token` (or use the actual data key if it has a different name). See [AWS connector credentials](/docs/deployment/self-hosted/helm#aws-connector-credentials).
   3. Remove the old inline fields from all values files and `--set` overrides, and upgrade with the cleaned values instead of `--reuse-values`.
   4. After the upgrade, verify the connector Deployment rolls out and that a Lamassu event is delivered in AWS IoT. Rotate credentials that were previously stored in Git or in Helm release history.
 </div>

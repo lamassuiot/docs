@@ -160,7 +160,7 @@ Para producción, gestiona los Secrets con el External Secrets Operator (ESO), q
 </div>
 
 <div className="lm-diff-ins lm-diff-block">
-  Para conectores `awsiot` que se autentican con las claves de acceso de un usuario de IAM en lugar de una identidad de workload, el bloque opcional `credentialsSecret` bajo `services.connectors.<connector-id>` inyecta las credenciales de AWS desde un Secret:
+  Para conectores `awsiot` que se autentican con claves de acceso de AWS en lugar de una identidad de workload, el bloque opcional `credentialsSecret` bajo `services.connectors.<connector-id>` inyecta las credenciales de AWS desde un Secret:
 </div>
 
 <div className="lm-diff-ins lm-diff-block">
@@ -178,7 +178,7 @@ Para producción, gestiona los Secrets con el External Secrets Operator (ESO), q
 </div>
 
 <div className="lm-diff-ins lm-diff-block">
-  * Todas las claves se leen del único Secret nombrado por `credentialsSecret.name`, en el namespace del release. `accessKeyIDKey` (por defecto `access_key_id`) y `secretAccessKeyKey` (por defecto `secret_access_key`) señalan sus claves de datos; `sessionTokenKey` es opcional e inyecta `AWS_SESSION_TOKEN` solo cuando está definido.
+  * Todas las claves se leen del único Secret nombrado por `credentialsSecret.name`, en el namespace del release. `accessKeyIDKey` (por defecto `access_key_id`) y `secretAccessKeyKey` (por defecto `secret_access_key`) señalan sus claves de datos. Para credenciales temporales, define `credentialsSecret.sessionTokenKey` con el nombre de la clave de datos que contiene el token de sesión, por ejemplo `session_token`. Este campo no tiene valor por defecto; déjalo sin definir si tus credenciales no incluyen un token de sesión.
   * El chart inyecta `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY` — más `AWS_SESSION_TOKEN` cuando `sessionTokenKey` está definido — solo en el pod de ese conector. Con `credentialsSecret` definido, las entradas inline `access_key_id`, `secret_access_key` y `session_token` se omiten del ConfigMap de ese conector; el resto de ajustes de credenciales, como `auth_method` y `region`, conservan su configuración en el archivo de values.
   * `credentialsSecret` exige `credentials.auth_method: default` (o sin definir, que toma `default` por defecto). Cualquier otro método de autenticación, como `static`, hace fallar el render con: `AWS connector "<id>": credentialsSecret requires credentials.auth_method: default`.
   * Los conectores que usan una identidad de workload de IAM — IRSA, EKS Pod Identity o la cadena de credenciales por defecto del SDK — no necesitan `credentialsSecret`: no cambia nada para ellos. La autenticación de los motores criptográficos KMS no cambia, y este chart no admite referencias a Secret por motor KMS.

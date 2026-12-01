@@ -413,8 +413,8 @@ services:
 </div>
 
 <div className="lm-diff-ins lm-diff-block">
-  1. Create a Secret in the release namespace with the `access_key_id` and `secret_access_key` data keys — and the session token in the same Secret for temporary credentials. With ESO, wait for the synchronization and confirm the key names.
-  2. Add `credentialsSecret.name` to the connector and set `credentials.auth_method: default` (custom key names only when you need them). See [AWS connector credentials](/docs/deployment/self-hosted/helm#aws-connector-credentials).
+  1. Create a Secret in the release namespace with the `access_key_id` and `secret_access_key` data keys. For temporary credentials, also store the session token in the same Secret under the `session_token` data key. With ESO, wait for the synchronization and confirm the key names.
+  2. Add `credentialsSecret.name` to the connector and set `credentials.auth_method: default`. For temporary credentials, also set `credentialsSecret.sessionTokenKey: session_token` (or use the actual data key if it has a different name). See [AWS connector credentials](/docs/deployment/self-hosted/helm#aws-connector-credentials).
   3. Remove the old inline fields from all values files and `--set` overrides, and upgrade with the cleaned values instead of `--reuse-values`.
   4. After the upgrade, verify the connector Deployment rolls out and that a Lamassu event is delivered in AWS IoT. Rotate credentials that were previously stored in Git or in Helm release history.
 </div>

@@ -410,6 +410,13 @@ services:
       image: ghcr.io/lamassuiot/lamassu-aws-connector:dev-v4
 ```
 
+Si tus values de 3.8.0 incluían las credenciales del conector AWS IoT inline, pásalas a un Secret antes de actualizar:
+
+1. Crea un Secret en el namespace del release con las claves de datos `access_key_id` y `secret_access_key`. Para credenciales temporales, guarda también el token de sesión en el mismo Secret bajo la clave de datos `session_token`. Con ESO, espera a la sincronización y confirma los nombres de las claves.
+2. Añade `credentialsSecret.name` al conector y define `credentials.auth_method: default`. Para credenciales temporales, define también `credentialsSecret.sessionTokenKey: session_token` (o usa el nombre real de la clave de datos si es distinto). Consulta [Credenciales del conector AWS](/docs/deployment/self-hosted/helm#credenciales-del-conector-aws).
+3. Elimina los campos inline antiguos de todos los archivos de values y de las sobrescrituras con `--set`, y actualiza con los values limpios en lugar de `--reuse-values`.
+4. Tras la actualización, verifica que el Deployment del conector completa el rollout y que se entrega un evento de Lamassu en AWS IoT. Rota las credenciales guardadas previamente en Git o en el historial de la release de Helm.
+
 **Revisa AMQP.** Si defines `amqp.tls: true`, define también `amqp.port` con el listener TLS del broker (habitualmente `5671`), o pon `amqp.tls: false` para seguir en texto plano.
 
 **Activa la migración de CA a KMS** si tus claves de CA son anteriores al KMS:

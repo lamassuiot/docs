@@ -154,7 +154,31 @@ Changing a Secret's contents does not roll the pods that consume it: the service
 
 For production, manage the Secrets with the External Secrets Operator (ESO), which the chart does not install. The `charts/lamassu/README.md` in the Helm repository documents a complete working example in its *Secret management* section: installing external-secrets 0.20.2, a test `ClusterSecretStore`, the `ExternalSecret` resources and the wait before installing the chart. Its Fake provider is for testing only — replace it with your provider's configuration for anything beyond a throwaway environment; AWS Secrets Manager, Vault, Azure Key Vault, GCP Secret Manager and other providers are documented at [external-secrets.io](https://external-secrets.io/latest/provider/).
 
-Only these credentials moved into Secrets: other values, such as connector and crypto-engine settings, are still configured through the values file.
+These credentials all move into Secrets: crypto-engine settings and other values are still configured through the values file. AWS IoT connector credentials can be referenced from a Secret too, with `credentialsSecret` — see [AWS connector credentials](#aws-connector-credentials).
+
+### AWS connector credentials
+
+For `awsiot` connectors that authenticate with AWS access keys instead of a workload identity, the optional `credentialsSecret` block under `services.connectors.<connector-id>` injects the AWS credentials from a Secret:
+
+```yaml
+services:
+  connectors:
+    aws-production:
+      type: awsiot
+      credentials:
+        auth_method: default
+        region: eu-west-1
+      credentialsSecret:
+        name: lamassu-aws-connector
+```
+
+- All keys are read from the one Secret named by `credentialsSecret.name`, in the release namespace. `accessKeyIDKey` (default `access_key_id`) and `secretAccessKeyKey` (default `secret_access_key`) point at its data keys. For temporary credentials, set `credentialsSecret.sessionTokenKey` to the data key that holds the session token, for example `session_token`. There is no default for this field; leave it unset if your credentials have no session token.
+- The chart injects `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` — plus `AWS_SESSION_TOKEN` when `sessionTokenKey` is set — into that connector's pod only. While `credentialsSecret` is set, the inline `access_key_id`, `secret_access_key` and `session_token` entries are omitted from that connector's ConfigMap; other credential settings, such as `auth_method` and `region`, keep their values-file configuration.
+- `credentialsSecret` requires `credentials.auth_method: default` (or unset, which defaults to `default`). Any other auth method, such as `static`, fails rendering with: `AWS connector "<id>": credentialsSecret requires credentials.auth_method: default`.
+- Connectors that use IAM workload identity — IRSA, EKS Pod Identity or the SDK default credential chain — need no `credentialsSecret`: nothing changes for them. KMS crypto-engine authentication is unchanged, and this chart does not support per-engine KMS Secret references.
+- The Secret must exist in the release namespace before you install or upgrade, and the connector must be restarted after rotating it — changing Secret contents does not roll the pod.
+
+The `charts/lamassu/README.md` in the Helm repository documents the `credentialsSecret` fields.
 
 ### TLS with an existing Secret
 

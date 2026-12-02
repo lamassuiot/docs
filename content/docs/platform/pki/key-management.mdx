@@ -83,6 +83,23 @@ From this view you also reach the most common actions:
 - **Sign / Verify** to test cryptographic operations on the key.
 - **Delete Key** to remove the key from the system.
 
+## Key identifiers and aliases
+
+Every key carries several identifiers:
+
+- **`id`**: a UUID the database assigns when the key is registered. It never changes.
+- **`digest`**: a 64-hex SHA-256 fingerprint of the key's public key.
+- **`key_id`**: the name the key carries inside its crypto engine — the console shows it as the **Key Name**. Pre-KMS CA keys keep their SKI as their `key_id` until they are normalized.
+- **Aliases**: operator-defined alternative names for the key.
+
+Any API path parameter that takes a key accepts the `id`, the `digest`, the `key_id`, an alias or a PKCS#11 URI. The KMS resolves what you pass in this order: a `pkcs11:` URI — the engine comes from the URI's token ID — then `id`, then `digest`, then `key_id`, then alias. A value shaped like a UUID or like 64 hex digits matches case-insensitively and is always read as an `id` or a `digest`, never as an alias: an `id` or `digest` that matches nothing returns `404` and is not retried as an alias.
+
+A `digest` or a `key_id` can be held by several engines at once. When that happens it does not name a single key: the KMS returns `400` with the message `keyID is held by several engines: identify the key by its pkcs11 URI or one of its aliases`. The `id`, in contrast, always names exactly one key. Deployments with a single engine are unaffected.
+
+Aliases have their own rules: an alias must not be a UUID (in any case), 64 hex digits (in any case) or start with `pkcs11:`, because identifiers of those shapes are never read as an alias. An alias equal to another key's `key_id` is also rejected, since the `key_id` would win at resolution time. A 40-hex SHA-1 SKI is still a valid alias.
+
+An engine stores each public key once: storing the same public key twice in one engine is refused with `409`. The same public key in two different engines is allowed — each engine holds its own copy.
+
 ## Create or import keys
 
 You need key administration permissions and a reachable engine. The issuance profile must allow the chosen algorithm if the key will be used in a CA or CSR. Open **Create New Key** and choose generation or import.
@@ -115,6 +132,8 @@ In the wizard, choose **Import Existing Key Pair** and complete the requested fi
 - **Metadata**: additional optional information.
 - **Private Key (PEM)**: private key in PEM format.
 
+Importing a private key whose public key the destination engine already holds fails with `409` and names the existing record (`engine <engine> stores this public key as key <key_id>`). Importing the same public key into a different engine is allowed. Re-importing a private key into the engine where its public key is already registered under its digest name reattaches it to that existing record, keeping its name, aliases, tags and metadata.
+
 After a successful import, open the record, check the engine and public key, and perform a test signature. A non-exportable HSM key cannot be uploaded through this PEM form: configure engine access and check how the existing key is registered. Review dependencies and any provider resources already created if an operation fails partway through.
 
 ## Operations on a key
@@ -128,7 +147,7 @@ The **View Details** screen concentrates the technical and administrative inform
 The **Overview** tab shows, among others, these fields:
 
 - **Key Name**: descriptive name.
-- **Key Identifier**: unique system identifier. Lamassu uses PKCS11-based ID formats.
+- **Key Identifier**: the key's `id` (a UUID the database assigned), its `digest` (a 64-hex fingerprint of the public key) and its `key_id` (the name the key carries inside its engine). See [Key identifiers and aliases](#key-identifiers-and-aliases).
 - **Tags**: associated labels.
 - **Aliases**: alternative names.
 - **Crypto Engine**: engine where the key resides.

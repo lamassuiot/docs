@@ -175,10 +175,18 @@ services:
 - All keys are read from the one Secret named by `credentialsSecret.name`, in the release namespace. `accessKeyIDKey` (default `access_key_id`) and `secretAccessKeyKey` (default `secret_access_key`) point at its data keys. For temporary credentials, set `credentialsSecret.sessionTokenKey` to the data key that holds the session token, for example `session_token`. There is no default for this field; leave it unset if your credentials have no session token.
 - The chart injects `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` — plus `AWS_SESSION_TOKEN` when `sessionTokenKey` is set — into that connector's pod only. While `credentialsSecret` is set, the inline `access_key_id`, `secret_access_key` and `session_token` entries are omitted from that connector's ConfigMap; other credential settings, such as `auth_method` and `region`, keep their values-file configuration.
 - `credentialsSecret` requires `credentials.auth_method: default` (or unset, which defaults to `default`). Any other auth method, such as `static`, fails rendering with: `AWS connector "<id>": credentialsSecret requires credentials.auth_method: default`.
-- Connectors that use IAM workload identity — IRSA, EKS Pod Identity or the SDK default credential chain — need no `credentialsSecret`: nothing changes for them. KMS crypto-engine authentication is unchanged, and this chart does not support per-engine KMS Secret references.
+- Connectors that use IAM workload identity — IRSA, EKS Pod Identity or the SDK default credential chain — need no `credentialsSecret`: nothing changes for them. KMS crypto-engine authentication is unchanged.
 - The Secret must exist in the release namespace before you install or upgrade, and the connector must be restarted after rotating it — changing Secret contents does not roll the pod.
 
 The `charts/lamassu/README.md` in the Helm repository documents the `credentialsSecret` fields.
+
+### PKCS#11 engine PINs from the environment
+
+For each `pkcs11` crypto engine with a non-empty `id` in `services.kms.cryptoEngines`, the KMS looks up an environment variable named `LAMASSU_PKCS11_PIN_` followed by the engine id in uppercase, with every character outside `a-z`, `A-Z` and `0-9` replaced by an underscore: engine id `my-hsm` maps to `LAMASSU_PKCS11_PIN_MY_HSM`, and `hsm-prod.1` maps to `LAMASSU_PKCS11_PIN_HSM_PROD_1`. Deliver the variable however your deployment provides environment variables to the KMS container:
+
+- A set, non-empty variable replaces the engine's configured `pin`. An unset variable leaves the configured `pin` in effect unchanged. A set-but-empty variable is a startup error, not a fallback.
+- The KMS aborts startup when the variable is set but empty, when two `pkcs11` engine ids normalize to the same variable name while that variable is set (there is no error while it is unset), or when a `pin` is present in the configuration but is not a string.
+- Error messages and logs never contain PIN values. Only the KMS service reads these variables; other Lamassu services ignore them.
 
 ### TLS with an existing Secret
 

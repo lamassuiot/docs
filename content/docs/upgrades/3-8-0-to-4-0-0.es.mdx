@@ -64,7 +64,7 @@ Los pods llevan ahora un `fsGroup: 65532` a nivel de pod con `fsGroupChangePolic
 
 #### Credenciales en Secrets de Kubernetes
 
-En 4.0.0 el chart lee las credenciales de PostgreSQL, AMQP y SMTP de Secrets de Kubernetes en el namespace del release en lugar de valores inline: `postgres.existingSecret`, `amqp.existingSecret` y — cuando hay autenticación SMTP configurada — `services.alerts.smtp_server.existingSecret`, cada uno con `usernameKey` y `passwordKey` nombrando las claves de datos del Secret. Los valores inline `postgres.username`/`postgres.password` y `amqp.username`/`amqp.password` se eliminan y `values.schema.json` los rechaza, así que un archivo de values de 3.8.0 hace fallar `helm lint` y `helm upgrade` hasta que las credenciales pasen a Secrets.
+En 4.0.0 el chart lee las credenciales de PostgreSQL, AMQP y SMTP de Secrets de Kubernetes en el namespace del release en lugar de valores inline: `postgres.existingSecret`, `amqp.existingSecret` y — cuando hay autenticación SMTP configurada — `services.alerts.smtp_server.existingSecret`, cada uno con `usernameKey` y `passwordKey` nombrando las claves de datos del Secret. Los valores inline `postgres.username`/`postgres.password` y `amqp.username`/`amqp.password` se eliminan y `values.schema.json` los rechaza, así que un archivo de values de 3.8.0 hace fallar `helm lint` y `helm upgrade` hasta que las credenciales pasen a Secrets. Los motores criptográficos PKCS#11 siguen el mismo patrón: cada motor bajo `services.kms.cryptoEngines.engines` referencia ahora su PIN de HSM desde un Secret mediante `pinSecret: {secretName, key}`, y los valores `pin` inline se rechazan.
 
 Los Secrets deben existir antes de ejecutar `helm upgrade`: el job de base de datos de pre-upgrade se conecta a PostgreSQL con ellos. El [paso 2](#paso-2-actualiza-el-archivo-de-values) los crea mediante el External Secrets Operator.
 
@@ -416,6 +416,33 @@ Si tus values de 3.8.0 incluían las credenciales del conector AWS IoT inline, p
 2. Añade `credentialsSecret.name` al conector y define `credentials.auth_method: default`. Para credenciales temporales, define también `credentialsSecret.sessionTokenKey: session_token` (o usa el nombre real de la clave de datos si es distinto). Consulta [Credenciales del conector AWS](/docs/deployment/self-hosted/helm#credenciales-del-conector-aws).
 3. Elimina los campos inline antiguos de todos los archivos de values y de las sobrescrituras con `--set`, y actualiza con los values limpios en lugar de `--reuse-values`.
 4. Tras la actualización, verifica que el Deployment del conector completa el rollout y que se entrega un evento de Lamassu en AWS IoT. Rota las credenciales guardadas previamente en Git o en el historial de la release de Helm.
+
+**Pasa los pines de HSM PKCS#11 a Secrets.** Omite este punto si `services.kms.cryptoEngines` no tiene ningún motor `pkcs11`:
+
+1. Crea un Secret en el namespace del release que contenga el PIN de HSM actual de cada motor — un PIN no vacío en la clave de datos que vas a referenciar. Con ESO, espera a la sincronización antes de actualizar; para crear el Secret directamente desde un archivo protegido:
+
+   ```bash
+   kubectl create secret generic hsm-credentials --from-file=user-pin=/secure/path/to/hsm-pin
+   ```
+
+   El archivo debe contener solo el PIN, sin salto de línea final.
+2. Sustituye `pin` por `pinSecret: {secretName, key}` en cada motor `pkcs11`, conservando el ID del motor, el token y la configuración del módulo:
+
+   ```yaml
+   services:
+     kms:
+       cryptoEngines:
+         engines:
+           - id: pkcs11-1
+             type: pkcs11
+             token: your-token-label
+             module_path: /path/to/pkcs11-module.so
+             pinSecret:
+               secretName: hsm-credentials
+               key: user-pin
+   ```
+3. Elimina los valores `pin` inline de todos los archivos de values y de las sobrescrituras con `--set`, y actualiza con los values limpios en lugar de `--reuse-values`.
+4. Tras la actualización, verifica que el KMS pasa a Ready y que puede usar el motor respaldado por el HSM. Si el PIN se guardaba en Git o en el historial de la release de Helm, rótalo en el HSM después de verificar la migración, actualiza el Secret y reinicia los pods del KMS. Consulta [Pines de los motores criptográficos del KMS (PKCS#11)](/docs/deployment/self-hosted/helm#pines-de-los-motores-criptográficos-del-kms-pkcs11).
 
 **Revisa AMQP.** Si defines `amqp.tls: true`, define también `amqp.port` con el listener TLS del broker (habitualmente `5671`), o pon `amqp.tls: false` para seguir en texto plano.
 

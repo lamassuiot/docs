@@ -64,7 +64,7 @@ Pods now carry a pod-level `fsGroup: 65532` with `fsGroupChangePolicy: OnRootMis
 
 #### Credentials in Kubernetes Secrets
 
-In 4.0.0 the chart reads PostgreSQL, AMQP and SMTP credentials from Kubernetes Secrets in the release namespace instead of inline values: `postgres.existingSecret`, `amqp.existingSecret` and — when SMTP authentication is configured — `services.alerts.smtp_server.existingSecret`, each with `usernameKey` and `passwordKey` naming the Secret data keys. The inline `postgres.username`/`postgres.password` and `amqp.username`/`amqp.password` values are removed and rejected by `values.schema.json`, so a 3.8.0 values file fails `helm lint` and `helm upgrade` until the credentials move into Secrets.
+In 4.0.0 the chart reads PostgreSQL, AMQP and SMTP credentials from Kubernetes Secrets in the release namespace instead of inline values: `postgres.existingSecret`, `amqp.existingSecret` and — when SMTP authentication is configured — `services.alerts.smtp_server.existingSecret`, each with `usernameKey` and `passwordKey` naming the Secret data keys. The inline `postgres.username`/`postgres.password` and `amqp.username`/`amqp.password` values are removed and rejected by `values.schema.json`, so a 3.8.0 values file fails `helm lint` and `helm upgrade` until the credentials move into Secrets. PKCS#11 crypto engines follow the same pattern: every engine under `services.kms.cryptoEngines.engines` now references its HSM PIN from a Secret through `pinSecret: {secretName, key}`, and inline `pin` values are rejected.
 
 The Secrets must exist before `helm upgrade` runs: the pre-upgrade database job connects to PostgreSQL with them. [Step 2](#step-2-update-the-values-file) creates them through the External Secrets Operator.
 
@@ -414,6 +414,33 @@ If your 3.8.0 values carried the AWS IoT connector credentials inline, move them
 2. Add `credentialsSecret.name` to the connector and set `credentials.auth_method: default`. For temporary credentials, also set `credentialsSecret.sessionTokenKey: session_token` (or use the actual data key if it has a different name). See [AWS connector credentials](/docs/deployment/self-hosted/helm#aws-connector-credentials).
 3. Remove the old inline fields from all values files and `--set` overrides, and upgrade with the cleaned values instead of `--reuse-values`.
 4. After the upgrade, verify the connector Deployment rolls out and that a Lamassu event is delivered in AWS IoT. Rotate credentials that were previously stored in Git or in Helm release history.
+
+**Move PKCS#11 HSM PINs to Secrets.** Skip this item when `services.kms.cryptoEngines` has no `pkcs11` engine:
+
+1. Create a Secret in the release namespace holding each engine's current HSM PIN — a non-empty PIN at the data key you will reference. With ESO, wait for the synchronization before upgrading; to create the Secret directly from a protected file:
+
+   ```bash
+   kubectl create secret generic hsm-credentials -n "$NAMESPACE" --from-file=user-pin=/secure/path/to/hsm-pin
+   ```
+
+   The file must contain only the PIN, with no trailing newline.
+2. Replace `pin` with `pinSecret: {secretName, key}` in each `pkcs11` engine, keeping the engine ID, token and module settings:
+
+   ```yaml
+   services:
+     kms:
+       cryptoEngines:
+         engines:
+           - id: pkcs11-1
+             type: pkcs11
+             token: your-token-label
+             module_path: /path/to/pkcs11-module.so
+             pinSecret:
+               secretName: hsm-credentials
+               key: user-pin
+   ```
+3. Remove inline `pin` values from all values files and `--set` overrides, and upgrade with the cleaned values rather than `--reuse-values`.
+4. After the upgrade, verify that KMS becomes Ready and can use the HSM-backed engine. If the PIN was stored in Git or in Helm release history, rotate it on the HSM after verifying the migration, then update the Secret and restart the KMS pods. See [KMS crypto-engine PINs (PKCS#11)](/docs/deployment/self-hosted/helm#kms-crypto-engine-pins-pkcs11).
 
 **Check AMQP.** If you set `amqp.tls: true`, also set `amqp.port` to the broker's TLS listener (commonly `5671`), or set `amqp.tls: false` to stay on plaintext.
 

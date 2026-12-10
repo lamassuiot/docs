@@ -123,7 +123,7 @@ Fastlane:
 5. instala PostgreSQL y crea las bases de datos necesarias
 6. instala Keycloak y crea el realm `lamassu`, el cliente frontend, el rol administrador y el usuario inicial
 7. instala RabbitMQ
-8. instala opcionalmente observabilidad y componentes HSM de laboratorio
+8. instala opcionalmente observabilidad y componentes HSM de laboratorio, creando los Secrets de credenciales HSM descritos en [Credenciales y archivos generados](#credenciales-y-archivos-generados)
 9. genera `lamassu.yaml`, que referencia los Secrets en lugar de credenciales inline, e instala el chart de Lamassu
 10. carga datos de ejemplo opcionalmente
 
@@ -138,6 +138,8 @@ Sin ellos, configura cert-manager con un emisor self-signed. Es adecuado para la
 ## Credenciales y archivos generados
 
 El modo no interactivo genera contraseñas aleatorias para los administradores de PostgreSQL, RabbitMQ y Keycloak y las almacena en Secrets de Kubernetes a través del `ClusterSecretStore` Fake del External Secrets Operator. Fastlane escribe `lamassu.yaml` en el directorio actual referenciando esos Secrets — el archivo de valores ya no contiene las credenciales.
+
+Con `--with-hsm`, el script crea el Secret `hsm-credentials` — con las claves de datos `user-pin` y `so-pin` — y, cuando se instala NetHSM, el Secret `hsm-nethsm-credentials` con las claves `unlockPassphrase`, `adminPassphrase` y `operatorPassphrase`, en el namespace de la instalación. Los values generados los referencian a través de `softhsm.existingSecret`, `nethsm.provision.existingSecret` y las entradas `pinSecret` de los motores del KMS. Son credenciales de laboratorio creadas en el namespace igual que las demás credenciales generadas.
 
 La contraseña del administrador de Keycloak ya no se imprime por pantalla. Recupérala del Secret cuando la necesites:
 

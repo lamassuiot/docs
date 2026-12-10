@@ -153,7 +153,7 @@ Cambiar el contenido de un Secret no reinicia los pods que lo consumen: los serv
 
 Para producción, gestiona los Secrets con el External Secrets Operator (ESO), que el chart no instala. El `charts/lamassu/README.md` del repositorio Helm documenta en su sección *Secret management* un ejemplo completo y funcional: instalar external-secrets 0.20.2, un `ClusterSecretStore` de prueba, los recursos `ExternalSecret` y la espera antes de instalar el chart. Su proveedor Fake es solo para pruebas — sustitúyelo por la configuración de tu proveedor para cualquier uso que vaya más allá de un entorno desechable; AWS Secrets Manager, Vault, Azure Key Vault, GCP Secret Manager y otros proveedores están documentados en [external-secrets.io](https://external-secrets.io/latest/provider/).
 
-Todas estas credenciales pasan a Secrets: la configuración de los motores criptográficos y el resto de values siguen configurándose en el archivo de values. Las credenciales del conector AWS también pueden referenciarse desde un Secret, mediante `credentialsSecret` — consulta [Credenciales del conector AWS](#credenciales-del-conector-aws).
+Todas estas credenciales pasan a Secrets: el resto de values, incluida la configuración de los motores criptográficos, sigue en el archivo de values — salvo que los motores PKCS#11 ahora referencian también su PIN desde un Secret, mediante `pinSecret` — consulta [Pines de los motores criptográficos del KMS (PKCS#11)](#pines-de-los-motores-criptográficos-del-kms-pkcs11). Las credenciales del conector AWS también pueden referenciarse desde un Secret, mediante `credentialsSecret` — consulta [Credenciales del conector AWS](#credenciales-del-conector-aws).
 
 Credenciales del conector AWS [#credenciales-del-conector-aws]
 
@@ -174,10 +174,37 @@ services:
 * Todas las claves se leen del único Secret nombrado por `credentialsSecret.name`, en el namespace del release. `accessKeyIDKey` (por defecto `access_key_id`) y `secretAccessKeyKey` (por defecto `secret_access_key`) señalan sus claves de datos. Para credenciales temporales, define `credentialsSecret.sessionTokenKey` con el nombre de la clave de datos que contiene el token de sesión, por ejemplo `session_token`. Este campo no tiene valor por defecto; déjalo sin definir si tus credenciales no incluyen un token de sesión.
 * El chart inyecta `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY` — más `AWS_SESSION_TOKEN` cuando `sessionTokenKey` está definido — solo en el pod de ese conector. Con `credentialsSecret` definido, las entradas inline `access_key_id`, `secret_access_key` y `session_token` se omiten del ConfigMap de ese conector; el resto de ajustes de credenciales, como `auth_method` y `region`, conservan su configuración en el archivo de values.
 * `credentialsSecret` exige `credentials.auth_method: default` (o sin definir, que toma `default` por defecto). Cualquier otro método de autenticación, como `static`, hace fallar el render con: `AWS connector "<id>": credentialsSecret requires credentials.auth_method: default`.
-* Los conectores que usan una identidad de workload de IAM — IRSA, EKS Pod Identity o la cadena de credenciales por defecto del SDK — no necesitan `credentialsSecret`: no cambia nada para ellos. La autenticación de los motores criptográficos KMS no cambia, y este chart no admite referencias a Secret por motor KMS.
+* Los conectores que usan una identidad de workload de IAM — IRSA, EKS Pod Identity o la cadena de credenciales por defecto del SDK — no necesitan `credentialsSecret`: no cambia nada para ellos. Los pines de los motores criptográficos del KMS tienen sus propias referencias a Secret — consulta [Pines de los motores criptográficos del KMS (PKCS#11)](#pines-de-los-motores-criptográficos-del-kms-pkcs11).
 * El Secret debe existir en el namespace del release antes de instalar o actualizar, y hay que reiniciar el conector tras rotarlo — cambiar el contenido de un Secret no reinicia el pod.
 
 El `charts/lamassu/README.md` del repositorio Helm documenta los campos de `credentialsSecret`.
+
+Pines de los motores criptográficos del KMS (PKCS#11) [#pines-de-los-motores-criptográficos-del-kms-pkcs11]
+
+Los motores PKCS#11 bajo `services.kms.cryptoEngines.engines` no admiten un `pin` inline: cada uno referencia el PIN del HSM desde un Secret de Kubernetes mediante el bloque `pinSecret` obligatorio:
+
+```yaml
+services:
+  kms:
+    cryptoEngines:
+      defaultEngineID: pkcs11-1
+      engines:
+        - id: pkcs11-1
+          type: pkcs11
+          token: your-token-label
+          module_path: /path/to/pkcs11-module.so
+          pinSecret:
+            secretName: hsm-credentials
+            key: user-pin
+```
+
+Tanto `pinSecret.secretName` como `pinSecret.key` son obligatorios, y el schema estricto rechaza el `pin` inline en los motores `pkcs11` y el `pinSecret` en cualquier otro tipo de motor — cualquiera de los dos errores hace fallar `helm lint` y `helm upgrade`. El Secret debe existir ya en el namespace del release con un PIN no vacío en la clave de datos indicada antes de instalar o actualizar.
+
+El PIN nunca llega a la configuración renderizada: el ConfigMap del KMS no contiene ni el PIN ni ninguna referencia a él. En su lugar, el contenedor del KMS recibe una variable de entorno por motor, `LAMASSU_PKCS11_PIN_<ENGINE-ID-UPPERCASED>` — el ID del motor se pasa a mayúsculas y cada carácter fuera de `[A-Z0-9_]` se sustituye por `_` — inyectada mediante `secretKeyRef`. Dos motores que generen el mismo nombre de variable, por ejemplo `hsm-1` y `hsm_1`, hacen fallar el render con un error que nombra ambos IDs de motor. Definir esa variable en `services.kms.extraEnv` o en el `module_extra_options.env` de un motor también hace fallar el render.
+
+Como con los demás Secrets de credenciales, cambiar el contenido del Secret no reinicia los pods del KMS: reinicia el KMS después de rotar un PIN.
+
+El `charts/lamassu/README.md` del repositorio Helm documenta los campos de `pinSecret`.
 
 TLS con un Secret existente [#tls-con-un-secret-existente]
 

@@ -122,7 +122,7 @@ Fastlane:
 5. installs PostgreSQL and creates the required databases
 6. installs Keycloak and creates the `lamassu` realm, frontend client, admin role and initial user
 7. installs RabbitMQ
-8. optionally installs observability and lab HSM components
+8. optionally installs observability and lab HSM components, creating the HSM credential Secrets described under [Credentials and generated files](#credentials-and-generated-files)
 9. generates `lamassu.yaml`, which references the Secrets instead of inline credentials, and installs the Lamassu chart
 10. optionally loads sample data
 
@@ -137,6 +137,8 @@ Without them, it configures cert-manager with a self-signed issuer. This is suit
 Credentials and generated files [#credentials-and-generated-files]
 
 Non-interactive mode generates random PostgreSQL, RabbitMQ and Keycloak administrator passwords and stores them in Kubernetes Secrets through the External Secrets Operator's Fake `ClusterSecretStore`. Fastlane writes `lamassu.yaml` in the current directory referencing those Secrets — the values file no longer contains the credentials.
+
+With `--with-hsm`, the script creates the `hsm-credentials` Secret — data keys `user-pin` and `so-pin` — and, when NetHSM is installed, the `hsm-nethsm-credentials` Secret with the keys `unlockPassphrase`, `adminPassphrase` and `operatorPassphrase`, in the installation namespace. The generated values reference them through `softhsm.existingSecret`, `nethsm.provision.existingSecret` and the KMS engines' `pinSecret` entries. These are lab credentials created in the namespace like the other generated credentials.
 
 The Keycloak administrator password is not printed by the script. Retrieve it from the Secret when needed:
 

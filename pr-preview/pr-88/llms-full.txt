@@ -5548,7 +5548,7 @@ If your 3.8.0 values carried the AWS IoT connector credentials inline, move them
   1. Create a Secret in the release namespace holding each engine's current HSM PIN — a non-empty PIN at the data key you will reference. With ESO, wait for the synchronization before upgrading; to create the Secret directly from a protected file:
 
      ```bash
-     kubectl create secret generic hsm-credentials --from-file=user-pin=/secure/path/to/hsm-pin
+     kubectl create secret generic hsm-credentials -n "$NAMESPACE" --from-file=user-pin=/secure/path/to/hsm-pin
      ```
 
      The file must contain only the PIN, with no trailing newline.

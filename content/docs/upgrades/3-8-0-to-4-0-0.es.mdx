@@ -422,7 +422,7 @@ Si tus values de 3.8.0 incluían las credenciales del conector AWS IoT inline, p
 1. Crea un Secret en el namespace del release que contenga el PIN de HSM actual de cada motor — un PIN no vacío en la clave de datos que vas a referenciar. Con ESO, espera a la sincronización antes de actualizar; para crear el Secret directamente desde un archivo protegido:
 
    ```bash
-   kubectl create secret generic hsm-credentials --from-file=user-pin=/secure/path/to/hsm-pin
+   kubectl create secret generic hsm-credentials -n "$NAMESPACE" --from-file=user-pin=/secure/path/to/hsm-pin
    ```
 
    El archivo debe contener solo el PIN, sin salto de línea final.

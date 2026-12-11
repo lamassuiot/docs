@@ -1,6 +1,6 @@
 {
   "title": "Enrolamiento inicial por EST",
-  "url": "http://localhost:33032/registration-authorities",
+  "url": "http://localhost:32773/registration-authorities",
   "viewport": {
     "width": 1600,
     "height": 900
@@ -10,7 +10,7 @@
       "action": "wait",
       "for": {
         "role": "button",
-        "name": "EST Showcase",
+        "name": "Sample DMS",
         "exact": true
       }
     },
@@ -21,7 +21,7 @@
         "name": "Collapse",
         "exact": true
       },
-      "tooltip": "Preparamos la vista: colapsamos el sidebar y abrimos la terminal del dispositivo."
+      "tooltip": "Preparamos la vista colapsando la barra lateral."
     },
     {
       "action": "click",
@@ -30,7 +30,7 @@
         "name": "Terminal",
         "exact": true
       },
-      "hotspot": false
+      "tooltip": "Abrimos la terminal integrada para realizar la solicitud del dispositivo."
     },
     {
       "action": "wait",
@@ -40,7 +40,7 @@
       "action": "click",
       "target": {
         "role": "button",
-        "name": "EST Showcase",
+        "name": "Sample DMS",
         "exact": true
       },
       "tooltip": "Abrimos el DMS que recibirá la solicitud EST."
@@ -69,7 +69,7 @@
         "name": "EST (RFC 7030)",
         "exact": true
       },
-      "tooltip": "Seleccionamos EST como protocolo de enrolamiento."
+      "tooltip": "Comprobamos EST como protocolo de enrolamiento."
     },
     {
       "action": "click",
@@ -81,40 +81,9 @@
     {
       "action": "click",
       "target": {
-        "role": "switch",
-        "name": "Verify CSR signature",
-        "exact": true
-      },
-      "tooltip": "Revisamos la verificación de la firma de la CSR."
-    },
-    {
-      "action": "click",
-      "target": {
-        "role": "switch",
-        "name": "Verify CSR signature",
-        "exact": true
-      },
-      "tooltip": "Dejamos activada la verificación de la firma."
-    },
-    {
-      "action": "click",
-      "target": {
-        "role": "button",
-        "name": "Save changes",
-        "exact": true
-      },
-      "tooltip": "Guardamos las opciones de enrolamiento para las próximas solicitudes."
-    },
-    {
-      "action": "wait",
-      "ms": 2500
-    },
-    {
-      "action": "click",
-      "target": {
         "css": ".term-grid"
       },
-      "tooltip": "Generamos la clave, creamos la CSR y la codificamos para la solicitud EST."
+      "tooltip": "Generamos la clave privada P-384 en el dispositivo."
     },
     {
       "action": "fill",
@@ -123,7 +92,7 @@
         "name": "Terminal",
         "exact": true
       },
-      "value": "clear; umask 077; mkdir -p /tmp/sensor-demo-930; cd /tmp/sensor-demo-930; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out device.key"
+      "value": "clear; umask 077; mkdir -p /tmp/est-device-demo-final; cd /tmp/est-device-demo-final; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out device.key"
     },
     {
       "action": "press",
@@ -138,7 +107,7 @@
       "target": {
         "css": ".term-grid"
       },
-      "hotspot": false
+      "tooltip": "Creamos una CSR con el identificador del dispositivo."
     },
     {
       "action": "fill",
@@ -147,7 +116,7 @@
         "name": "Terminal",
         "exact": true
       },
-      "value": "openssl req -new -sha256 -key device.key -subj /CN=sensor-demo-930 -out device.csr"
+      "value": "openssl req -new -sha256 -key device.key -subj /CN=est-device-demo-final -out device.csr"
     },
     {
       "action": "press",
@@ -162,7 +131,7 @@
       "target": {
         "css": ".term-grid"
       },
-      "hotspot": false
+      "tooltip": "Codificamos la CSR para enviarla por EST."
     },
     {
       "action": "fill",
@@ -195,7 +164,7 @@
         "name": "Terminal",
         "exact": true
       },
-      "value": "EST=http://172.17.0.1:8080/api/dmsmanager/.well-known/est/est-showcase"
+      "value": "EST=http://172.28.216.18:8080/api/dmsmanager/.well-known/est/sample-dms-01"
     },
     {
       "action": "press",
@@ -234,13 +203,6 @@
       "target": {
         "css": ".term-grid"
       },
-      "tooltip": "HTTP 200 confirma que la solicitud se ha completado."
-    },
-    {
-      "action": "click",
-      "target": {
-        "css": ".term-grid"
-      },
       "tooltip": "Extraemos el certificado y mostramos su identidad y número de serie."
     },
     {
@@ -265,7 +227,7 @@
       "target": {
         "css": ".term-grid"
       },
-      "tooltip": "La respuesta HTTP y el certificado confirman la emisión para este dispositivo."
+      "tooltip": "El certificado confirma la emisión para este dispositivo."
     },
     {
       "action": "click",
@@ -292,13 +254,13 @@
       "target": {
         "css": "input[placeholder=\"Filter by device ID...\"]"
       },
-      "value": "sensor-demo-930"
+      "value": "est-device-demo-final"
     },
     {
       "action": "wait",
       "for": {
         "role": "button",
-        "name": "sensor-demo-930",
+        "name": "est-device-demo-final",
         "exact": true
       }
     },
@@ -306,7 +268,7 @@
       "action": "click",
       "target": {
         "role": "button",
-        "name": "sensor-demo-930",
+        "name": "est-device-demo-final",
         "exact": true
       },
       "tooltip": "Abrimos el dispositivo enrolado."

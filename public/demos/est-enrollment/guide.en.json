@@ -2,84 +2,80 @@
   "steps": [
     {
       "title": "Prepare the view",
-      "body": "The sidebar shrinks to icons and the integrated terminal opens below the dashboard. The Debian session represents the device requesting its identity."
+      "body": "Collapse the sidebar to make room for the walkthrough."
     },
     {
-      "title": "Example DMS",
-      "body": "EST Showcase identifies the registration authority and contains the policy applied to requests."
+      "title": "Open the terminal",
+      "body": "The integrated session represents the client requesting an identity."
+    },
+    {
+      "title": "Example authority",
+      "body": "Sample DMS contains the policy applied to the EST request."
     },
     {
       "title": "Automatic registration",
-      "body": "Just-in-time provisioning creates a record for an unknown identifier at enrollment. The CSR CN is the identifier in this example."
+      "body": "JITP creates a device record when a request arrives for a new identifier."
     },
     {
       "title": "EST protocol",
-      "body": "EST RFC 7030 provides the simpleenroll operation for certificate requests. The displayed CA and profile determine issuance."
+      "body": "The DMS uses EST to receive the CSR and request issuance."
     },
     {
       "title": "Initial authentication",
-      "body": "Both initial authentication methods are disabled in this synthetic environment. Any client that can reach it can request a certificate.",
-      "note": "NO_AUTH over HTTP is only for this isolated demonstration; the project quickstart uses HTTPS and a bootstrap certificate."
+      "body": "This lab authority accepts requests without credentials.",
+      "note": "NO_AUTH and HTTP are only for this isolated demonstration; the tutorial uses HTTPS and a bootstrap credential."
     },
     {
-      "title": "Check the CSR",
-      "body": "Verify CSR signature controls whether the request signature is validated. It is changed temporarily to show the setting."
+      "title": "Generate the key",
+      "body": "The client creates a P-384 EC key in a temporary directory; the private key is not displayed."
     },
     {
-      "title": "Enable verification",
-      "body": "The switch is enabled again before saving. An invalid signature should cause the request to be rejected."
+      "title": "Create the CSR",
+      "body": "The CN est-device-demo-final identifies the device in the request."
     },
     {
-      "title": "Save policy",
-      "body": "Save changes applies the DMS configuration to future requests. JITP, EST and signature verification remain enabled in the recording."
-    },
-    {
-      "title": "Key and CSR",
-      "body": "An EC P-256 key is generated in a temporary client directory, a CSR is created with CN sensor-demo-930, and it is encoded as DER and Base64 for EST. The private key is never printed."
+      "title": "Encode the CSR",
+      "body": "EST receives the CSR in Base64-encoded DER form."
     },
     {
       "title": "EST endpoint",
-      "body": "The path includes the DMS ID est-showcase. The address 172.17.0.1 is specific to the Docker host used for this recording."
+      "body": "The path includes the sample-dms-01 ID, and the address is specific to this development environment."
     },
     {
-      "title": "Simpleenroll request",
-      "body": "curl sends the CSR with Content-Type application/pkcs10 and saves the response in enroll.b64. This laboratory DMS does not require initial credentials."
+      "title": "Request an identity",
+      "body": "curl sends the CSR to simpleenroll and saves the response; HTTP 200 indicates that the request completed."
     },
     {
-      "title": "Server response",
-      "body": "HTTP 200 shows that the request completed successfully. The response contains a Base64-encoded certificate package."
-    },
-    {
-      "title": "Inspect the certificate",
-      "body": "OpenSSL extracts the certificate from the PKCS#7 response and displays its subject, issuer and serial number. The private key remains on the client."
+      "title": "Extract the certificate",
+      "body": "OpenSSL decodes the PKCS#7 response and displays the subject, issuer and serial number."
     },
     {
       "title": "Issued identity",
-      "body": "The subject contains the requested CN and the issuer is Acme Device CA. Note the serial number to compare it with the dashboard."
+      "body": "Check the CN and note the serial number for comparison in the dashboard."
     },
     {
       "title": "Device inventory",
-      "body": "The Devices view lets you find the record created by JITP during issuance."
+      "body": "JITP has created the device record in Devices."
     },
     {
       "title": "Search by CN",
-      "body": "The filter uses the same identifier that appears in the CSR and certificate subject."
+      "body": "Filter using the same identifier as in the CSR."
     },
     {
       "title": "Open the device",
-      "body": "The detail view shows the newly created record and its associated identity."
+      "body": "The details show the new record and its current identity."
     },
     {
       "title": "Registration authority",
-      "body": "The device detail shows its owning DMS. It should be EST Showcase."
+      "body": "The device details show sample-dms-01 as the owning DMS."
     },
     {
       "title": "Associated certificate",
-      "body": "View certificate opens the certificate linked to the device identity."
+      "body": "View certificate opens the certificate linked to the identity."
     },
     {
       "title": "Compare the serial",
-      "body": "The dashboard and OpenSSL output show the same serial value; the interface adds separators and changes letter casing."
+      "body": "The serial in the interface represents the same value as the OpenSSL output, displayed differently."
     }
   ]
 }

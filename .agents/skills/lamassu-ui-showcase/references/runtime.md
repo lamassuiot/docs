@@ -140,6 +140,14 @@ self-signed TLS only for this identified local runtime, not globally.
 - Distinguish an exited dependency from a live service that is still starting.
   Fix the demonstrated cause before changing backend code or retrying ports.
 
+## Dashboard Shell
+
+When the animation includes commands, enable and test the dashboard's integrated terminal before capture. Check the current dashboard README, image and configuration, since support and defaults can change. In the inspected dashboard Docker image, set `EXPERIMENTAL_WBTERM=true` when launching the owned UI; the bundled Wisp proxy starts by default and the terminal uses `/wisp/`. For a Vite development UI, enable `EXPERIMENTAL_WBTERM` in its runtime configuration and configure a reachable Wisp proxy separately; the Vite server does not bundle one. A saved terminal Wisp setting can override the configured default.
+
+Open the terminal in the actual browser and run a harmless command, then test access to the exact demo endpoint from inside the terminal if networking is needed. The guest network uses Wisp: `localhost` and private addresses may resolve or be restricted differently than on the host. Configure an accessible address, proxy routing and only the necessary destination permissions for the owned demo; the bundled proxy blocks private and loopback addresses by default. Check WebSocket origin, authentication and any ingress configuration as applicable. Restrict access to the proxy and its allowed destinations; do not expose an unauthenticated proxy publicly or weaken an existing instance. Do not expose tokens in logs or captures. Confirm required commands and files are available in the guest; its environment is separate from the host.
+
+The monolithic launch example above does not enable the terminal explicitly: inspect the current development entry point and UI image, then add the needed UI container environment to the temporary owned launch configuration. Do not assume a `dev` image includes terminal support. If the shell, tools or connectivity cannot be made functional within the authorized environment, report the blocker rather than faking the demonstration or using a different visible terminal without the user's agreement. Runtime build, launch, probes and cleanup still use a managed host terminal.
+
 ## Local Browser TLS
 
 Verify the dashboard's `config.js` and browser requests use the HTTP API on

@@ -33,7 +33,7 @@ Si activas **Honor Key Usage** o **Honor Extended Key Usages**, Lamassu conserva
 
 ### Sujeto
 
-Con **Honor Subject**, el certificado conserva el sujeto de la CSR. Sin esa opción, Lamassu aplica `CN`, `O`, `OU`, `C`, `ST` y `L` del perfil. Si el perfil no define `Common Name`, se conserva el CN solicitado.
+Con **Honor Subject**, el certificado conserva el sujeto de la CSR. Sin esa opción, Lamassu aplica `CN`, `O`, `OU`, `C`, `ST` y `L` del perfil. Si el perfil no define `Common Name`, se conserva el CN solicitado. Un perfil utilizado a través de un DMS — referenciado por ID, embebido en el DMS o predeterminado de la CA de enrolamiento — debe mantener el CommonName de la CSR: Honor Subject deshabilitado con un CN de sujeto definido se rechaza con HTTP 400 al guardar el DMS, y se vuelve a comprobar en el enrolamiento.
 
 ### Extensiones de la CSR
 

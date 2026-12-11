@@ -23,6 +23,8 @@ Prepare EST server trust and device connectivity through [Deployment](/docs/depl
     ### Select the enrollment CA
 
     Choose **Enrollment CA** and an explicit profile appropriate for the end-entity identity. Keep CN compatible with `Device ID`. The test certificate should allow its intended purpose and expire within issuer validity.
+
+    The profile must leave the certificate CommonName as the device ID. Saving the DMS — on create or update — fails with HTTP 400 and the message `DMS issuance profile overrides the certificate CommonName, which must be the device ID` if the resolved profile overrides the CommonName (`honor_subject` disabled with a defined subject CommonName). The check applies to a profile embedded in the DMS, one referenced by `issuance_profile_id`, and the enrollment CA default profile. Because a profile can change after the DMS is saved, enrollment and re-enrollment re-check it.
   </Step>
   <Step>
     ### Configure EST

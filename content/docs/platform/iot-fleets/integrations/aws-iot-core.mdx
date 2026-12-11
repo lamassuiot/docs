@@ -7,7 +7,7 @@ Lamassu's integration with AWS IoT Core bridges the PKI managed by Lamassu and A
 
 From a protocol standpoint, the device authenticates to AWS IoT Core via mutual TLS (mTLS): it presents its Lamassu-issued X.509 certificate as the client certificate, and AWS IoT Core verifies the certificate chain up to the CA registered in the account. Lamassu acts as the certification authority (CA); the connector ensures that CA is registered in AWS and that the device's certificate is known to the platform before the device attempts to connect (in `auto` mode) or on its first connection (in JITP mode).
 
-This document is aimed both at the PKI administrator, who needs to configure the connector and register CAs, and at the device firmware developer, who needs to understand how Things are named, how the Device Shadow works and what happens when a certificate is revoked. For the firmware developer, the most important fact is that **the AWS Thing name (ThingName) always corresponds to the Common Name (CN) of the certificate issued by Lamassu**, regardless of the provisioning mode.
+This document is aimed both at the PKI administrator, who needs to configure the connector and register CAs, and at the device firmware developer, who needs to understand how Things are named, how the Device Shadow works and what happens when a certificate is revoked. For the firmware developer, the most important fact is that **the AWS Thing name (ThingName) always corresponds to the Common Name (CN) of the certificate issued by Lamassu**, regardless of the provisioning mode. This holds because DMS-issued certificates enforce a CommonName equal to the Device ID: the connector resolves the device from the DMS binding metadata (key `lamassu.io/ra/attached-to`, field `device_id`) and only falls back to the certificate CN for older bindings that recorded no device.
 
 ## Connector architecture
 
@@ -149,7 +149,7 @@ In this mode the connector **creates no Things, groups or policies** in AWS IoT 
 
 Once provisioning completes, the connector stores the resulting certificate's ARN in the Lamassu certificate's metadata under the key `lamassu.io/iot/{connector_id}` and marks the device as `Registered: true` in Device Manager.
 
-**The Thing name in AWS is the Common Name (CN) of the device's certificate.** This convention is fundamental for the firmware developer: the `/CN=` value the device includes in its CSR when enrolling becomes the ThingName it must identify itself with in all MQTT operations against AWS IoT Core.
+**The Thing name in AWS is the Common Name (CN) of the device's certificate.** This convention is fundamental for the firmware developer: the `/CN=` value the device includes in its CSR when enrolling becomes the ThingName it must identify itself with in all MQTT operations against AWS IoT Core. For DMS-issued certificates the CN is the Device ID, so the ThingName matches the device as well; a legacy certificate whose CN differs from the device ID still resolves to the Device ID through the binding metadata.
 
 ### `jitp` mode
 
@@ -220,11 +220,11 @@ base64 -d -i enroll.b64 | openssl pkcs7 -inform DER -print_certs -out device.crt
 # in AWS IoT Core. The device can connect to AWS with the same certificate.
 ```
 
-Once the connector completes provisioning, the device can connect to the AWS IoT Core MQTT endpoint using its private key and the certificate issued by Lamassu. The ThingName it must identify itself with in AWS is exactly the certificate's CN.
+Once the connector completes provisioning, the device can connect to the AWS IoT Core MQTT endpoint using its private key and the certificate issued by Lamassu. The ThingName it must identify itself with in AWS is exactly the certificate's CN, which for a DMS-issued certificate is the Device ID.
 
 ### Thing lifecycle
 
-Things only exist under `auto` mode; in `jitp` mode AWS creates the Thing itself when the device first connects. The Thing name is always the device certificate's CN:
+Things only exist under `auto` mode; in `jitp` mode AWS creates the Thing itself when the device first connects. The Thing name is always the device certificate's CN, which for a DMS-issued certificate equals the Device ID:
 
 ```mermaid
 stateDiagram-v2
@@ -292,7 +292,7 @@ stateDiagram-v2
 
 ### Forced disconnect on revocation
 
-When the connector marks a certificate as `REVOKED` or `INACTIVE` in AWS, it additionally performs a forced disconnect of the device. To do so it opens an MQTT connection over WebSocket (with SigV4 authentication using the connector's credentials) to the AWS IoT Core data endpoint, using the certificate's CN as the MQTT client identifier, and closes it immediately. This terminates any active MQTT session the device may have at that moment.
+When the connector marks a certificate as `REVOKED` or `INACTIVE` in AWS, it additionally performs a forced disconnect of the device. To do so it opens an MQTT connection over WebSocket (with SigV4 authentication using the connector's credentials) to the AWS IoT Core data endpoint, using the certificate's CN as the MQTT client identifier — the connector resolves the certificate to its bound device ID through the binding metadata, falling back to the CN for older bindings — and closes it immediately. This terminates any active MQTT session the device may have at that moment.
 
 This forced disconnect happens at the moment Lamassu records the status change. If the device tries to reconnect after the disconnect, AWS IoT Core will reject the connection because the certificate is already listed as `REVOKED` or `INACTIVE`.
 
@@ -404,15 +404,15 @@ The first statement lets the device connect using its ThingName as the MQTT iden
 
 **Symptom:** The forced disconnect does not terminate the device's MQTT session after revocation.
 
-**Cause:** The device uses an MQTT client ID different from the certificate's CN. The forced disconnect opens a connection using the CN as client ID; if the firmware uses another identifier, the disconnect does not affect that session.
+**Cause:** The device uses an MQTT client ID different from the certificate's CN. The forced disconnect opens a connection using the bound device ID as client ID — the connector reads it from the binding metadata and falls back to the certificate CN for older bindings; for DMS-issued certificates that is the CN. If the firmware uses another identifier, the disconnect does not affect that session.
 
-**Resolution:** Make sure the firmware uses exactly the certificate's CN as the MQTT client identifier. That CN matches the ThingName in AWS IoT Core.
+**Resolution:** Make sure the firmware uses the certificate's CN as the MQTT client identifier; for DMS-issued certificates the CN is the Device ID. That identifier matches the ThingName in AWS IoT Core.
 
 ---
 
 **Symptom:** The device receives `CLIENT_ID_REJECTED` when connecting to AWS IoT Core.
 
-**Cause:** The MQTT client ID does not match the ThingName, which is always the CN of the certificate issued by Lamassu.
+**Cause:** The MQTT client ID does not match the ThingName, which is always the CN of the certificate issued by Lamassu — for a DMS-issued certificate, the Device ID.
 
 **Resolution:** Verify the firmware uses exactly the value of the CN field included in the enrollment CSR as the MQTT client identifier.
 

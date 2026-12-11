@@ -7,7 +7,7 @@ La integración de Lamassu con AWS IoT Core cubre el puente entre la PKI gestion
 
 Desde el punto de vista del protocolo, el dispositivo se autentica ante AWS IoT Core mediante TLS mutuo (mTLS): presenta su certificado X.509 emitido por Lamassu como certificado de cliente, y AWS IoT Core verifica la cadena de certificados hasta llegar a la CA registrada en la cuenta. Lamassu actúa como autoridad de certificación (CA); el conector se encarga de que esa CA esté registrada en AWS y de que el certificado del dispositivo sea conocido por la plataforma antes de que el dispositivo intente conectarse (en modo `auto`) o en su primera conexión (en modo JITP).
 
-Este documento está dirigido tanto al administrador PKI, que necesita configurar el conector y registrar las CAs, como al desarrollador de firmware de dispositivos, que necesita entender cómo se nombran los Things, cómo funciona el Device Shadow y qué ocurre cuando un certificado se revoca. Para el desarrollador de firmware, el dato más importante es que el **nombre del Thing en AWS (ThingName) corresponde siempre al Common Name (CN) del certificado emitido por Lamassu**, independientemente del modo de aprovisionamiento.
+Este documento está dirigido tanto al administrador PKI, que necesita configurar el conector y registrar las CAs, como al desarrollador de firmware de dispositivos, que necesita entender cómo se nombran los Things, cómo funciona el Device Shadow y qué ocurre cuando un certificado se revoca. Para el desarrollador de firmware, el dato más importante es que el **nombre del Thing en AWS (ThingName) corresponde siempre al Common Name (CN) del certificado emitido por Lamassu**, independientemente del modo de aprovisionamiento. Esto se cumple porque en los certificados emitidos por un DMS se exige que el CommonName sea igual al Device ID: el conector resuelve el dispositivo a partir de los metadatos de vinculación del DMS (clave `lamassu.io/ra/attached-to`, campo `device_id`) y solo recurre al CN del certificado en las vinculaciones antiguas que no registraron dispositivo.
 
 ## Arquitectura del conector
 
@@ -148,7 +148,7 @@ El modo `auto` delega en Lamassu el aprovisionamiento completo del dispositivo e
 4. Llama a `iot:RegisterThing` con una plantilla de aprovisionamiento de estilo CloudFormation que crea el Thing, registra el certificado del dispositivo (PEM del certificado del dispositivo y del certificado de la CA emisora) y adjunta las políticas configuradas.
 Una vez completado el aprovisionamiento, el conector almacena el ARN del certificado resultante en los metadatos del certificado de Lamassu bajo la clave `lamassu.io/iot/{connector_id}` y marca el dispositivo como `Registered: true` en Device Manager.
 
-**El nombre del Thing en AWS es el Common Name (CN) del certificado del dispositivo.** Esta convención es fundamental para el desarrollador de firmware: el valor `/CN=` que el dispositivo incluye en su CSR al enrolarse se convierte en el ThingName con el que deberá identificarse en todas las operaciones MQTT contra AWS IoT Core.
+**El nombre del Thing en AWS es el Common Name (CN) del certificado del dispositivo.** Esta convención es fundamental para el desarrollador de firmware: el valor `/CN=` que el dispositivo incluye en su CSR al enrolarse se convierte en el ThingName con el que deberá identificarse en todas las operaciones MQTT contra AWS IoT Core. En los certificados emitidos por un DMS el CN es el Device ID, de modo que el ThingName también coincide con el dispositivo; un certificado antiguo cuyo CN difiere del Device ID se resuelve igualmente al Device ID mediante los metadatos de vinculación.
 
 ### Modo `jitp`
 
@@ -219,11 +219,11 @@ base64 -d -i enroll.b64 | openssl pkcs7 -inform DER -print_certs -out device.crt
 # en AWS IoT Core. El dispositivo puede conectarse a AWS con el mismo certificado.
 ```
 
-Una vez que el conector completa el aprovisionamiento, el dispositivo puede conectarse al endpoint AWS IoT Core de MQTT usando su clave privada y el certificado emitido por Lamassu. El ThingName con el que debe identificarse en AWS es exactamente el CN del certificado.
+Una vez que el conector completa el aprovisionamiento, el dispositivo puede conectarse al endpoint AWS IoT Core de MQTT usando su clave privada y el certificado emitido por Lamassu. El ThingName con el que debe identificarse en AWS es exactamente el CN del certificado, que en un certificado emitido por DMS es el Device ID.
 
 ### Ciclo de vida del Thing
 
-Los Things solo existen en modo `auto`; en modo `jitp` AWS crea el Thing por sí mismo cuando el dispositivo se conecta por primera vez. El nombre del Thing es siempre el CN del certificado del dispositivo:
+Los Things solo existen en modo `auto`; en modo `jitp` AWS crea el Thing por sí mismo cuando el dispositivo se conecta por primera vez. El nombre del Thing es siempre el CN del certificado del dispositivo, que en un certificado emitido por DMS coincide con el Device ID:
 
 ```mermaid
 stateDiagram-v2
@@ -291,7 +291,7 @@ stateDiagram-v2
 
 ### Desconexión forzada al revocar
 
-Cuando el conector marca un certificado como `REVOKED` o `INACTIVE` en AWS, ejecuta adicionalmente una desconexión forzada del dispositivo. Para ello abre una conexión MQTT sobre WebSocket (con autenticación SigV4 con las credenciales del conector) al endpoint de datos de AWS IoT Core, usando el CN del certificado como identificador de cliente MQTT, y la cierra inmediatamente. Esto termina cualquier sesión MQTT activa que el dispositivo pueda tener en ese momento.
+Cuando el conector marca un certificado como `REVOKED` o `INACTIVE` en AWS, ejecuta adicionalmente una desconexión forzada del dispositivo. Para ello abre una conexión MQTT sobre WebSocket (con autenticación SigV4 con las credenciales del conector) al endpoint de datos de AWS IoT Core, usando el CN del certificado como identificador de cliente MQTT — el conector resuelve el certificado al Device ID vinculado mediante los metadatos de vinculación, recurriendo al CN en las vinculaciones antiguas — y la cierra inmediatamente. Esto termina cualquier sesión MQTT activa que el dispositivo pueda tener en ese momento.
 
 Esta desconexión forzada se produce en el momento en que Lamassu registra el cambio de estado. Si el dispositivo vuelve a intentar conectarse tras la desconexión, AWS IoT Core rechazará la conexión porque el certificado ya figura como `REVOKED` o `INACTIVE`.
 
@@ -403,15 +403,15 @@ El primer statement permite que el dispositivo se conecte usando su ThingName co
 
 **Síntoma:** La desconexión forzada no termina la sesión MQTT del dispositivo tras la revocación.
 
-**Causa:** El dispositivo usa un client ID MQTT diferente al CN del certificado. La desconexión forzada abre una conexión usando el CN como client ID; si el firmware usa otro identificador, la desconexión no afecta a esa sesión.
+**Causa:** El dispositivo usa un client ID MQTT diferente al CN del certificado. La desconexión forzada abre una conexión usando el Device ID vinculado como client ID — el conector lo lee de los metadatos de vinculación y recurre al CN del certificado en las vinculaciones antiguas; en los certificados emitidos por DMS ese identificador es el CN. Si el firmware usa otro identificador, la desconexión no afecta a esa sesión.
 
-**Resolución:** Asegurarse de que el firmware usa exactamente el CN del certificado como identificador de cliente MQTT. Ese CN coincide con el ThingName en AWS IoT Core.
+**Resolución:** Asegurarse de que el firmware usa el CN del certificado como identificador de cliente MQTT; en los certificados emitidos por DMS el CN es el Device ID. Ese identificador coincide con el ThingName en AWS IoT Core.
 
 ---
 
 **Síntoma:** El dispositivo recibe `CLIENT_ID_REJECTED` al conectarse a AWS IoT Core.
 
-**Causa:** El client ID MQTT no coincide con el ThingName, que es siempre el CN del certificado emitido por Lamassu.
+**Causa:** El client ID MQTT no coincide con el ThingName, que es siempre el CN del certificado emitido por Lamassu — en un certificado emitido por DMS, el Device ID.
 
 **Resolución:** Verificar que el firmware usa exactamente el valor del campo CN incluido en el CSR de enrolamiento como identificador de cliente MQTT.
 

@@ -33,7 +33,7 @@ If you enable **Honor Key Usage** or **Honor Extended Key Usages**, Lamassu keep
 
 ### Subject
 
-With **Honor Subject**, the certificate keeps the subject of the CSR. Without that option, Lamassu applies the profile's `CN`, `O`, `OU`, `C`, `ST` and `L`. If the profile does not define a `Common Name`, the requested CN is kept.
+With **Honor Subject**, the certificate keeps the subject of the CSR. Without that option, Lamassu applies the profile's `CN`, `O`, `OU`, `C`, `ST` and `L`. If the profile does not define a `Common Name`, the requested CN is kept. A profile used through a DMS — referenced by ID, embedded in the DMS, or the enrollment CA default — must keep the CSR CommonName: Honor Subject disabled with a defined subject CN is rejected with HTTP 400 when the DMS is saved, and re-checked at enrollment.
 
 ### CSR extensions
 

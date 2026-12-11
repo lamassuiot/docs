@@ -5,7 +5,7 @@ description: Register, inspect and retire devices while checking their current i
 
 This guide is for a fleet operator. You need device, DMS and certificate permissions for the intended actions. A fleet is organized through these resources, tags and metadata; there is no separate “fleet” object to create.
 
-Each device has a `Device ID`, one owning DMS (`dms_owner`) and, once provisioned, an identity slot with an active version and previous versions. In these flows, keep the CSR and certificate `Common Name` equal to `Device ID`: binding uses that CN to update the device.
+Each device has a `Device ID`, one owning DMS (`dms_owner`) and, once provisioned, an identity slot with an active version and previous versions. In these flows, keep the CSR and certificate `Common Name` equal to `Device ID`: binding updates the device through its Device ID, recorded in the certificate binding metadata. For DMS-issued certificates this equality is enforced, so the CN equals the Device ID in practice.
 
 ## Device states
 
@@ -93,7 +93,7 @@ Before **Decommission**, inventory active and previous identities, connections a
 The backend saves **Decommissioned** and attempts to revoke the active version’s certificate with `CessationOfOperation` if the slot was not expired or revoked. It does not traverse all history. Deferred revocation can fail after retirement is saved; check the result by serial.
 
 <Callout type="warn" title="Check complete retirement">
-  Retired status protects ordinary device and slot updates. It does not guarantee that every EST request is rejected before issuance: binding can skip a retired device without returning an error. Check for remaining usable certificates or permissions and block new admission in the relevant control.
+  Retired status protects ordinary device and slot updates. Enrollment, re-enrollment and binding of a new identity are rejected before any certificate is signed, with the message `device status does not allow this operation`. Still, check for remaining usable certificates or permissions: decommission does not revoke that history by itself. Block new admission in the relevant control.
 </Callout>
 
 Retain records according to audit policy. Do not reuse a retired ID to hide an equipment change.

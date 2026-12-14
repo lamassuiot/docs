@@ -207,6 +207,39 @@ As with the other credential Secrets, changing the Secret's contents does not ro
 
 The `charts/lamassu/README.md` in the Helm repository documents the `pinSecret` fields.
 
+### KMS AWS engine credentials (static auth)
+
+For `aws_kms` and `aws_secrets_manager` engines that authenticate with static AWS credentials, the KMS reads two optional per-engine environment variables that override the `secret_access_key` and `session_token` values in the engine configuration. A static engine sets its credentials inline:
+
+```yaml
+services:
+  kms:
+    cryptoEngines:
+      engines:
+        - id: aws-prod.1
+          type: aws_kms
+          auth_method: static
+          access_key_id: AKIAIOSFODNN7EXAMPLE
+          secret_access_key: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+          session_token: AQoDYXdzEPTakenExampleToken
+```
+
+For such an engine, the KMS reads — when set — the environment variables `LAMASSU_AWS_SECRET_ACCESS_KEY_<ENGINE-ID>` (replacing the configured `secret_access_key`) and `LAMASSU_AWS_SESSION_TOKEN_<ENGINE-ID>` (replacing the configured `session_token`). `<ENGINE-ID>` follows the same normalization rule as the PKCS#11 PIN variables: the engine ID is uppercased and every character outside `[A-Za-z0-9]` becomes `_`. The engine `aws-prod.1` reads `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_PROD_1`; a purely numeric ID such as `12345` works the same way. `access_key_id` always comes from the configuration and cannot be overridden.
+
+The environment wins whenever an override variable is set. Engines with `auth_method: default` or `role`, non-AWS engine types and the other services are unaffected: variables named for them are silently ignored, so setting `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_DEFAULT` does not change an engine that authenticates with `default`.
+
+Whatever their source, `secret_access_key` and `session_token` appear as `*************` wherever the KMS writes its configuration as text or YAML, such as the startup debug dump.
+
+The KMS fails to start — with an error beginning `could not configure credential environment overrides:` — when:
+
+- an override variable is set but empty, even when the YAML value exists
+- two engines share an ID while an AWS override variable for that ID is set
+- two engine IDs normalize to the same variable name (for example `aws-one` and `aws.one`) while that variable is set
+- a static AWS engine's `secret_access_key` or `session_token` is not a string in the configuration, even with no environment variables set
+- an engine has an ID that cannot be read as a name — a check that now applies to every engine type, not only PKCS#11
+
+The environment is read when the KMS starts: restart the KMS after rotating an override value.
+
 ### TLS with an existing Secret
 
 Create a Secret containing `tls.crt` and `tls.key`, then reference it. The Secret must already exist before installing: in `external` mode the chart renders no cert-manager resources and never creates this Secret.

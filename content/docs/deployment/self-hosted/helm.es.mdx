@@ -230,6 +230,8 @@ El entorno gana siempre que una variable de override esté definida. Los motores
 
 Sea cual sea su origen, `secret_access_key` y `session_token` aparecen como `*************` donde el KMS escribe su configuración como texto o YAML, como el volcado de depuración del arranque.
 
+A diferencia de los PIN de PKCS#11, las credenciales AWS estáticas definidas inline en los valores se renderizan en el ConfigMap del KMS y cualquiera con acceso a los ConfigMaps del namespace del release puede leerlas.
+
 El KMS no llega a arrancar — con un error que empieza por `could not configure credential environment overrides:` — cuando:
 
 - hay una variable de override definida pero vacía, aunque el valor de YAML exista

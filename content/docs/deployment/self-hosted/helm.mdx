@@ -230,6 +230,8 @@ The environment wins whenever an override variable is set. Engines with `auth_me
 
 Whatever their source, `secret_access_key` and `session_token` appear as `*************` wherever the KMS writes its configuration as text or YAML, such as the startup debug dump.
 
+Unlike PKCS#11 PINs, static AWS credentials provided inline in the values are rendered into the KMS ConfigMap and can be read by anyone with access to ConfigMaps in the release namespace.
+
 The KMS fails to start — with an error beginning `could not configure credential environment overrides:` — when:
 
 - an override variable is set but empty, even when the YAML value exists

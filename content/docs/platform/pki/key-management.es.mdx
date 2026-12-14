@@ -131,7 +131,7 @@ En el asistente, elige **Import Existing Key Pair** y completa los campos solici
 - **Metadata**: información adicional opcional.
 - **Private Key (PEM)**: clave privada en formato PEM.
 
-Importar una clave privada cuya clave pública ya custodia el motor de destino falla con `409` y nombra el registro existente (`engine <engine> stores this public key as key <key_id>`). Importar la misma clave pública en un motor distinto está permitido. Volver a importar una clave privada en el motor donde su clave pública ya está registrada bajo su nombre de digest la readjunta a ese registro existente, conservando su nombre, sus alias, sus etiquetas y sus metadatos.
+Si un registro del motor de destino ya contiene la clave pública con un `key_id` distinto de su digest, la importación falla con `409` y nombra el registro existente (`engine <engine> stores this public key as key <key_id>`). Si el registro tiene como nombre el digest y el motor ya custodia la clave privada, la importación también falla con `409`. Si ese registro solo contiene la clave pública, o el motor ya no custodia la clave privada, la importación adjunta la clave privada al registro existente y conserva sus alias, etiquetas, metadatos y cualquier nombre previo. Importar la misma clave pública en un motor distinto está permitido.
 
 Si la importación termina correctamente, abre el registro, comprueba motor y clave pública y realiza una firma de prueba. Una clave no exportable en un HSM no puede cargarse mediante este formulario PEM: configura el acceso al motor y comprueba cómo se registra la clave existente. Revisa dependencias y recursos que puedan haberse creado en el proveedor si una operación falla a mitad.
 

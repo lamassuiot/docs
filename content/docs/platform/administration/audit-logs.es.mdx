@@ -12,9 +12,13 @@ El cuerpo de auditoría incluye:
 - <code>input</code>: datos recibidos por la operación;
 - <code>has_error</code>: indica si el servicio devolvió un error;
 - <code>output</code>: resultado producido o mensaje de error;
-- <code>principals</code>: identificadores de los principales que coincidieron con la petición.
+- <code>principals</code>: a quién se atribuye la operación. El campo siempre está poblado: el identificador del principal que coincidió en peticiones autorizadas; valores con prefijo <code>system:</code> para llamadas internas entre servicios, tareas en segundo plano y gestores del bus de eventos; <code>x509:&lt;CN&gt;/&lt;serial&gt;</code> para la autenticación EST con certificado de cliente (<code>x509-unverified:</code> cuando la autenticación falló); <code>webhook:&lt;nombre&gt;</code> (o <code>webhook:&lt;host&gt;</code> cuando el webhook no tiene nombre) para la autenticación EST por webhook; <code>anonymous</code> para EST sin autenticación; y <code>unknown</code> cuando no hay identidad disponible. La autenticación EST combinada puede listar varios principales.
 
-Las operaciones correctas usan un tipo con prefijo <code>audit.</code>. Los fallos publican el tipo de operación con sufijo <code>.error</code>. El evento CloudEvents añade, además, fuente, identificador, fecha y tipo.
+Las operaciones correctas publican el tipo de operación con prefijo <code>audit.</code>. Los fallos publican el mismo tipo con sufijo <code>.error</code>: un <code>audit.dms.create</code> correcto corresponde al tipo de fallo <code>audit.dms.create.error</code>. El evento CloudEvents añade, además, fuente, identificador, fecha y tipo. Su <code>subject</code> nombra el recurso afectado, por ejemplo <code>ca/&lt;id&gt;</code>, <code>certificate/&lt;serial&gt;</code>, <code>profile/&lt;id&gt;</code>, <code>kms/&lt;uuid&gt;</code>, <code>device/&lt;id&gt;</code>, <code>device-group/&lt;id&gt;</code>, <code>dms/&lt;id&gt;</code> o <code>crl/&lt;ca-id&gt;</code>. Un fallo de creación sin salida no tiene subject. Los registros de una misma operación en distintos servicios comparten además el mismo <code>traceid</code> de CloudEvents, de modo que puedes seguir una operación de extremo a extremo.
+
+<Callout type="warn" title="Actualiza los consumidores que filtran por tipos .error">
+  El tipo de fallo cambió de forma: ahora lleva el prefijo <code>audit.</code> en lugar de ser el tipo de operación sin más con sufijo <code>.error</code>. Los consumidores o suscripciones almacenadas que filtran por tipos de operación terminados en <code>.error</code> deben actualizarse a mano para coincidir con <code>audit.&lt;tipo&gt;.error</code>; no se produce ningún renombrado automático.
+</Callout>
 
 <Callout type="info" title="Se auditan también los intentos fallidos">
   Los middlewares publican el registro después de ejecutar la operación, tanto si tuvo éxito como si devolvió un error. Esto permite investigar intentos además de cambios confirmados.
@@ -43,7 +47,7 @@ Los servicios publican auditoría en el bus de eventos cuando su PublisherEventB
 
 Diseña el consumidor para:
 
-- suscribirse a los tipos <code>audit.#</code> y también a los tipos de operación terminados en <code>.error</code>;
+- suscribirse a los tipos <code>audit.#</code>, que cubren tanto los registros correctos como los registros de fallo <code>audit.&lt;tipo&gt;.error</code>;
 - conservar el CloudEvent completo sin modificar;
 - registrar el momento de ingestión y detectar duplicados por ID;
 - cifrar en tránsito y en reposo;
@@ -54,6 +58,10 @@ Diseña el consumidor para:
 ## Datos sensibles
 
 Los campos input y output pueden contener sujetos, metadatos, material público, configuración o mensajes de error. Evalúa su clasificación antes de enviarlos a una plataforma externa.
+
+<Callout type="warn" title="Los registros de DMS pueden incluir credenciales de webhook">
+  Los registros de auditoría de operaciones de DMS (como <code>dms.create</code>, <code>dms.update</code>, <code>dms.metadata.update</code> y <code>dms.bind-device-id</code>) incluyen actualmente la entrada y salida completas del DMS, que pueden contener credenciales de webhook. Restringe quién puede consumir el flujo de auditoría y aplica redacción en el destino.
+</Callout>
 
 No registres claves privadas, secretos de proveedores ni tokens completos en automatizaciones que rodean a Lamassu. Restringe la exportación y aplica redacción en el destino sin destruir los campos necesarios para atribución.
 

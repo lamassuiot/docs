@@ -408,9 +408,9 @@ Solución de problemas [#solución-de-problemas]
 
 **Síntoma:** El dispositivo recibe `CLIENT_ID_REJECTED` al conectarse a AWS IoT Core.
 
-**Causa:** El client ID MQTT no coincide con el ThingName, que es siempre el CN del certificado emitido por Lamassu<ins className="lm-diff-ins"> — en un certificado emitido por DMS, el Device ID</ins>.
+**Causa:** El client ID MQTT no coincide con el ThingName<del className="lm-diff-del">, que es siempre el CN del certificado emitido por Lamassu</del><ins className="lm-diff-ins"> requerido por la política del dispositivo. En el aprovisionamiento automático, el ThingName es el Device ID vinculado que figura en los metadatos de vinculación del certificado, o el CN del certificado cuando no hay un Device ID registrado</ins>.
 
-**Resolución:** Verificar que el firmware usa exactamente el valor del campo CN incluido en el CSR de enrolamiento como identificador de cliente MQTT.
+**Resolución:** <del className="lm-diff-del">Verificar que el firmware usa exactamente el valor del campo CN incluido en el CSR de enrolamiento como identificador de cliente MQTT</del><ins className="lm-diff-ins">Comprobar el ThingName en AWS IoT Core y configurar el firmware para que lo use como identificador de cliente MQTT. En los certificados emitidos por un DMS, el CN y el Device ID son iguales</ins>.
 
 ***
 

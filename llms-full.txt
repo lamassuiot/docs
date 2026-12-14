@@ -512,6 +512,41 @@ As with the other credential Secrets, changing the Secret's contents does not ro
 
 The `charts/lamassu/README.md` in the Helm repository documents the `pinSecret` fields.
 
+KMS AWS engine credentials (static auth) [#kms-aws-engine-credentials-static-auth]
+
+For `aws_kms` and `aws_secrets_manager` engines that authenticate with static AWS credentials, the KMS reads two optional per-engine environment variables that override the `secret_access_key` and `session_token` values in the engine configuration. A static engine sets its credentials inline:
+
+```yaml
+services:
+  kms:
+    cryptoEngines:
+      engines:
+        - id: aws-prod.1
+          type: aws_kms
+          auth_method: static
+          access_key_id: AKIAIOSFODNN7EXAMPLE
+          secret_access_key: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+          session_token: AQoDYXdzEPTakenExampleToken
+```
+
+For such an engine, the KMS reads — when set — the environment variables `LAMASSU_AWS_SECRET_ACCESS_KEY_<ENGINE-ID>` (replacing the configured `secret_access_key`) and `LAMASSU_AWS_SESSION_TOKEN_<ENGINE-ID>` (replacing the configured `session_token`). `<ENGINE-ID>` follows the same normalization rule as the PKCS#11 PIN variables: the engine ID is uppercased and every character outside `[A-Za-z0-9]` becomes `_`. The engine `aws-prod.1` reads `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_PROD_1`; a purely numeric ID such as `12345` works the same way. `access_key_id` always comes from the configuration and cannot be overridden.
+
+The environment wins whenever an override variable is set. Engines with `auth_method: default` or `role`, non-AWS engine types and the other services are unaffected: variables named for them are silently ignored, so setting `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_DEFAULT` does not change an engine that authenticates with `default`.
+
+Whatever their source, `secret_access_key` and `session_token` appear as `*************` wherever the KMS writes its configuration as text or YAML, such as the startup debug dump.
+
+Unlike PKCS#11 PINs, static AWS credentials provided inline in the values are rendered into the KMS ConfigMap and can be read by anyone with access to ConfigMaps in the release namespace.
+
+The KMS fails to start — with an error beginning `could not configure credential environment overrides:` — when:
+
+* an override variable is set but empty, even when the YAML value exists
+* two engines share an ID while an AWS override variable for that ID is set
+* two engine IDs normalize to the same variable name (for example `aws-one` and `aws.one`) while that variable is set
+* a static AWS engine's `secret_access_key` or `session_token` is not a string in the configuration, even with no environment variables set
+* an engine has an ID that cannot be read as a name — a check that now applies to every engine type, not only PKCS#11
+
+The environment is read when the KMS starts: restart the KMS after rotating an override value.
+
 TLS with an existing Secret [#tls-with-an-existing-secret]
 
 Create a Secret containing `tls.crt` and `tls.key`, then reference it. The Secret must already exist before installing: in `external` mode the chart renders no cert-manager resources and never creates this Secret.
@@ -1693,9 +1728,13 @@ The audit body includes:
 * <code>input</code>: data received by the operation;
 * <code>has\_error</code>: whether the service returned an error;
 * <code>output</code>: produced result or error message;
-* <code>principals</code>: identifiers of the principals that matched the request.
+* <code>principals</code>: who the operation is attributed to. The field is always populated: the matching principal id for authorized requests; <code>system:</code>-prefixed values for internal service calls, background jobs and event-bus handlers; <code>x509:\<CN>/\<serial></code> for EST client-certificate authentication (<code>x509-unverified:</code> when authentication failed); <code>webhook:\<name></code> (or <code>webhook:\<host></code> when the webhook has no name) for EST webhook authentication; <code>anonymous</code> for unauthenticated EST; and <code>unknown</code> when no identity is available. Combined EST authentication can list several principals.
 
-Successful operations use a type prefixed with <code>audit.</code>. Failures publish the operation type suffixed with <code>.error</code>. The CloudEvents event additionally adds source, identifier, date and type.
+Successful operations publish the operation type prefixed with <code>audit.</code>. Failures publish the same type with a <code>.error</code> suffix: a successful <code>audit.dms.create</code> corresponds to the failure type <code>audit.dms.create.error</code>. The CloudEvents event additionally adds source, identifier, date and type. Its <code>subject</code> names the affected resource, for example <code>ca/\<id></code>, <code>certificate/\<serial></code>, <code>profile/\<id></code>, <code>kms/\<uuid></code>, <code>device/\<id></code>, <code>device-group/\<id></code>, <code>dms/\<id></code> or <code>crl/\<ca-id></code>. A failed creation that produces no output has no subject. Records of the same operation across services also share the same CloudEvents <code>traceid</code>, so you can follow one operation end to end.
+
+<Callout type="warn" title="Update consumers that match .error types">
+  The failure type changed shape: it is now prefixed with <code>audit.</code> instead of being the bare operation type with a <code>.error</code> suffix. Consumers or stored subscriptions that match operation types ending in <code>.error</code> must be updated by hand to match <code>audit.\<type>.error</code>; no automatic rename occurs.
+</Callout>
 
 <Callout type="info" title="Failed attempts are audited too">
   The middlewares publish the record after executing the operation, whether it succeeded or returned an error. This lets you investigate attempts as well as confirmed changes.
@@ -1724,7 +1763,7 @@ Services publish audit records to the event bus when their PublisherEventBus is 
 
 Design the consumer to:
 
-* subscribe to the <code>audit.#</code> types and also to operation types ending in <code>.error</code>;
+* subscribe to the <code>audit.#</code> types, which cover both successful records and <code>audit.\<type>.error</code> failure records;
 * keep the complete CloudEvent unmodified;
 * record the ingestion time and detect duplicates by ID;
 * encrypt in transit and at rest;
@@ -1735,6 +1774,10 @@ Design the consumer to:
 Sensitive data [#sensitive-data]
 
 The input and output fields can contain subjects, metadata, public material, configuration or error messages. Evaluate their classification before sending them to an external platform.
+
+<Callout type="warn" title="DMS records can include webhook credentials">
+  Audit records for DMS operations (such as <code>dms.create</code>, <code>dms.update</code>, <code>dms.metadata.update</code> and <code>dms.bind-device-id</code>) currently include the full DMS input and output, which can contain webhook credentials. Restrict who can consume the audit stream and apply redaction at the destination.
+</Callout>
 
 Do not log private keys, provider secrets or full tokens in automations around Lamassu. Restrict export and apply redaction at the destination without destroying the fields needed for attribution.
 

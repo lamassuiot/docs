@@ -237,6 +237,41 @@ Como con los demás Secrets de credenciales, cambiar el contenido del Secret no 
 
 El `charts/lamassu/README.md` del repositorio Helm documenta los campos de `pinSecret`.
 
+Credenciales de los motores AWS del KMS (autenticación static) [#credenciales-de-los-motores-aws-del-kms-autenticación-static]
+
+Para motores `aws_kms` y `aws_secrets_manager` que se autentican con credenciales AWS estáticas, el KMS lee dos variables de entorno opcionales por motor que sobrescriben los valores `secret_access_key` y `session_token` de la configuración del motor. Un motor static define sus credenciales inline:
+
+```yaml
+services:
+  kms:
+    cryptoEngines:
+      engines:
+        - id: aws-prod.1
+          type: aws_kms
+          auth_method: static
+          access_key_id: AKIAIOSFODNN7EXAMPLE
+          secret_access_key: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+          session_token: AQoDYXdzEPTakenExampleToken
+```
+
+Para un motor así, el KMS lee — cuando están definidas — las variables de entorno `LAMASSU_AWS_SECRET_ACCESS_KEY_<ENGINE-ID>` (que sustituye el `secret_access_key` configurado) y `LAMASSU_AWS_SESSION_TOKEN_<ENGINE-ID>` (que sustituye el `session_token` configurado). `<ENGINE-ID>` sigue la misma regla de normalización que las variables de PIN de PKCS#11: el ID del motor se pasa a mayúsculas y cada carácter fuera de `[A-Za-z0-9]` se sustituye por `_`. El motor `aws-prod.1` lee `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_PROD_1`; un ID puramente numérico como `12345` funciona igual. El `access_key_id` siempre proviene de la configuración y no puede sobrescribirse.
+
+El entorno gana siempre que una variable de override esté definida. Los motores con `auth_method: default` o `role`, los tipos de motor que no son de AWS y los demás servicios no se ven afectados: las variables nombradas para ellos se ignoran silenciosamente, así que definir `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_DEFAULT` no cambia un motor que se autentica con `default`.
+
+Sea cual sea su origen, `secret_access_key` y `session_token` aparecen como `*************` donde el KMS escribe su configuración como texto o YAML, como el volcado de depuración del arranque.
+
+A diferencia de los PIN de PKCS#11, las credenciales AWS estáticas definidas inline en los valores se renderizan en el ConfigMap del KMS y cualquiera con acceso a los ConfigMaps del namespace del release puede leerlas.
+
+El KMS no llega a arrancar — con un error que empieza por `could not configure credential environment overrides:` — cuando:
+
+* hay una variable de override definida pero vacía, aunque el valor de YAML exista
+* dos motores comparten un ID y hay una variable de override de AWS definida para ese ID
+* dos IDs de motor se normalizan al mismo nombre de variable (por ejemplo `aws-one` y `aws.one`) y esa variable está definida
+* el `secret_access_key` o el `session_token` de un motor AWS static no es una cadena en la configuración, aunque no haya variables de entorno definidas
+* un motor tiene un ID que no puede leerse como nombre — una comprobación que ahora se aplica a todos los tipos de motor, no solo a PKCS#11
+
+El entorno se lee cuando arranca el KMS: reinicia el KMS después de rotar un valor de override.
+
 TLS con un Secret existente [#tls-con-un-secret-existente]
 
 Crea un Secret con `tls.crt` y `tls.key` y referéncialo. El Secret debe existir antes de instalar: en modo `external` el chart no renderiza recursos de cert-manager ni crea nunca este Secret.

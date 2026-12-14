@@ -64,6 +64,10 @@ El test consulta la salud de CA, DMS Manager, Device Manager y VA, y comprueba q
   Los servicios del chart exponen sondas de inicio, disponibilidad y vida sobre <code>/health</code>. Un pod puede estar ejecutándose pero no recibir tráfico si la readiness probe falla.
 </Callout>
 
+## Información del sistema del dashboard
+
+Para una primera visión de la salud de los servicios desde el navegador, abre el menú de usuario en la parte superior derecha del dashboard y selecciona System Information. El diálogo muestra la versión del dashboard —número de build, hora de build, rama y commit— con un botón Copy details que copia un resumen pensado para informes de errores; una insignia marca las builds que no son releases limpias. Debajo, una tabla Backend Services muestra la salud de los siete servicios backend (KMS Service, CA Service, Device Manager, DMS Manager, Alerts Service, Validation Authority y Authorization Service), con un control Refresh y la hora de la última comprobación. Los servicios sanos muestran un indicador verde, y los que fallan muestran un error con su motivo. Usa esta vista junto a, no en sustitución de, las evidencias de kubectl y helm-test anteriores.
+
 ## No puedo iniciar sesión
 
 Si recibes un 401:

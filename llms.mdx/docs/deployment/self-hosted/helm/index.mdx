@@ -153,7 +153,7 @@ Changing a Secret's contents does not roll the pods that consume it: the service
 
 For production, manage the Secrets with the External Secrets Operator (ESO), which the chart does not install. The `charts/lamassu/README.md` in the Helm repository documents a complete working example in its *Secret management* section: installing external-secrets 0.20.2, a test `ClusterSecretStore`, the `ExternalSecret` resources and the wait before installing the chart. Its Fake provider is for testing only — replace it with your provider's configuration for anything beyond a throwaway environment; AWS Secrets Manager, Vault, Azure Key Vault, GCP Secret Manager and other providers are documented at [external-secrets.io](https://external-secrets.io/latest/provider/).
 
-These credentials all move into Secrets: the other values, including the crypto-engine settings, stay in the values file — except that PKCS#11 engines now reference their PIN from a Secret too, with `pinSecret` — see [KMS crypto-engine PINs (PKCS#11)](#kms-crypto-engine-pins-pkcs11). AWS IoT connector credentials can be referenced from a Secret as well, with `credentialsSecret` — see [AWS connector credentials](#aws-connector-credentials).
+These credentials all move into Secrets: the other values, including the crypto-engine settings, stay in the values file — except that PKCS#11 engines now reference their PIN from a Secret too, with `pinSecret`, and AWS crypto engines that use stored access keys reference their credentials from a Secret with `credentialsSecret` — see [KMS crypto-engine PINs (PKCS#11)](#kms-crypto-engine-pins-pkcs11) and [AWS crypto-engine credentials](#aws-crypto-engine-credentials). AWS IoT connector credentials can be referenced from a Secret as well, with `credentialsSecret` — see [AWS connector credentials](#aws-connector-credentials).
 
 AWS connector credentials [#aws-connector-credentials]
 
@@ -178,6 +178,37 @@ services:
 * The Secret must exist in the release namespace before you install or upgrade, and the connector must be restarted after rotating it — changing Secret contents does not roll the pod.
 
 The `charts/lamassu/README.md` in the Helm repository documents the `credentialsSecret` fields.
+
+AWS crypto-engine credentials [#aws-crypto-engine-credentials]
+
+AWS crypto engines under `services.kms.cryptoEngines.engines` should authenticate with workload identity or IAM roles whenever your deployment allows it: `auth_method: default` without `credentialsSecret` shares the KMS pod's workload identity (IRSA, EKS Pod Identity or the SDK default credential chain), and `auth_method: role` with `role_arn` selects a role per engine — neither needs a Secret. When an engine needs stored access keys, the chart rejects inline `secret_access_key` and `session_token` values and requires a Kubernetes Secret referenced through `credentialsSecret`:
+
+```yaml
+services:
+  kms:
+    cryptoEngines:
+      defaultEngineID: aws-prod.1
+      engines:
+        - id: aws-prod.1
+          type: aws_kms
+          region: eu-west-1
+          auth_method: static
+          access_key_id: EXAMPLE_ACCESS_KEY_ID
+          credentialsSecret:
+            name: aws-kms-credentials
+```
+
+With `auth_method: static`, keep `access_key_id` in the values file. `credentialsSecret.name` is required; the optional `credentialsSecret.secretAccessKeyKey` and `credentialsSecret.sessionTokenKey` point at the Secret data keys holding the secret access key (default `secret_access_key`) and the session token. Static engines do not accept an `accessKeyIDKey` field.
+
+With `auth_method: default` (or unset) plus `credentialsSecret`, the Secret must also hold the access key ID: the chart reads the `access_key_id` and `secret_access_key` data keys — renamable through `credentialsSecret.accessKeyIDKey` and `credentialsSecret.secretAccessKeyKey` — plus the optional `credentialsSecret.sessionTokenKey`, and injects `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and, when the session token is configured, `AWS_SESSION_TOKEN` into the KMS container. These variables are shared by the whole container, so this mode is only valid when KMS has exactly one AWS crypto engine (non-AWS engines do not count); a second AWS engine or an inline `access_key_id` fails rendering.
+
+The Secret must already exist in the release namespace before you install or upgrade. Per-engine static auth injects `LAMASSU_AWS_SECRET_ACCESS_KEY_<ENGINE-ID>` and, when `sessionTokenKey` is set, `LAMASSU_AWS_SESSION_TOKEN_<ENGINE-ID>` — the engine ID is uppercased and every character outside `[A-Z0-9_]` becomes `_` — and a collision with another engine, with PKCS#11 `module_extra_options.env` or with `services.kms.extraEnv` fails rendering.
+
+As with the other credential Secrets, changing the Secret's contents does not roll the KMS pods: restart KMS after rotating a credential. The `credentialsSecret` block never reaches the rendered configuration, so the KMS ConfigMap contains no Secret contents.
+
+Static authentication requires a KMS image that includes the backend support from [lamassuiot/lamassuiot#912](https://github.com/lamassuiot/lamassuiot/pull/912).
+
+The `charts/lamassu/README.md` in the Helm repository documents the AWS crypto engine configuration.
 
 KMS crypto-engine PINs (PKCS#11) [#kms-crypto-engine-pins-pkcs11]
 

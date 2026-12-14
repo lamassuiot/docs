@@ -145,7 +145,7 @@ In the wizard, choose **Import Existing Key Pair** and complete the requested fi
 * **Private Key (PEM)**: private key in PEM format.
 
 <div className="lm-diff-ins lm-diff-block">
-  Importing a private key whose public key the destination engine already holds fails with `409` and names the existing record (`engine <engine> stores this public key as key <key_id>`). Importing the same public key into a different engine is allowed. Re-importing a private key into the engine where its public key is already registered under its digest name reattaches it to that existing record, keeping its name, aliases, tags and metadata.
+  If a record in the destination engine already has the public key under a `key_id` different from its digest, import fails with `409` and names the existing record (`engine <engine> stores this public key as key <key_id>`). If the record is named by the digest and the engine already holds its private key, import also fails with `409`. If that record has only the public key, or the engine no longer holds the private key, import attaches the private key to the existing record, keeping its aliases, tags, metadata and any existing name. Importing the same public key into a different engine is allowed.
 </div>
 
 After a successful import, open the record, check the engine and public key, and perform a test signature. A non-exportable HSM key cannot be uploaded through this PEM form: configure engine access and check how the existing key is registered. Review dependencies and any provider resources already created if an operation fails partway through.

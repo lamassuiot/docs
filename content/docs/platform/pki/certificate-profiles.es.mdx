@@ -19,7 +19,7 @@ Planifica la fecha final dentro de la vigencia de la CA emisora y deja margen pa
 
 ### Certificado de CA o certificado final
 
-`Sign as CA` establece `IsCA` y las restricciones básicas necesarias para una autoridad. Lamassu lo aplica: un perfil con `Sign as CA` solo se consume al crear o reemitir una CA. Toda solicitud de firma que resuelva a un perfil así se rechaza — la firma directa con una CA, incluidas las solicitudes de emisión de certificados sobre ella, y el enrolamiento o reenrolamiento del DMS. Nada valida el perfil al guardarlo: si el perfil predeterminado de una CA o el perfil de un DMS lo tiene activado, el problema aparece en la primera solicitud de firma que lo resuelva — en el caso de un DMS, cuando un dispositivo intenta enrolarse o reenrolarse — y la renovación sigue bloqueada hasta que se cambia el perfil.
+`Sign as CA` establece `IsCA` y las restricciones básicas necesarias para una autoridad. Lamassu lo aplica: un perfil con `Sign as CA` solo se consume al crear o reemitir una CA. Toda solicitud de firma que resuelva a un perfil así se rechaza — la firma directa con una CA, incluidas las solicitudes de emisión de certificados sobre ella, y el enrolamiento o reenrolamiento del DMS. La opción `Sign as CA` no se comprueba al guardar el perfil; la sección [Sujeto](#sujeto) describe una comprobación independiente del CommonName al guardar un DMS. Si el perfil predeterminado de una CA o el perfil de un DMS lo tiene activado, el problema aparece en la primera solicitud de firma que lo resuelva — en el caso de un DMS, cuando un dispositivo intenta enrolarse o reenrolarse — y la renovación sigue bloqueada hasta que se cambia el perfil.
 
 ### Key Usage y Extended Key Usage
 
@@ -33,7 +33,7 @@ Si activas **Honor Key Usage** o **Honor Extended Key Usages**, Lamassu conserva
 
 ### Sujeto
 
-Con **Honor Subject**, el certificado conserva el sujeto de la CSR. Sin esa opción, Lamassu aplica `CN`, `O`, `OU`, `C`, `ST` y `L` del perfil. Si el perfil no define `Common Name`, se conserva el CN solicitado.
+Con **Honor Subject**, el certificado conserva el sujeto de la CSR. Sin esa opción, Lamassu aplica `CN`, `O`, `OU`, `C`, `ST` y `L` del perfil. Si el perfil no define `Common Name`, se conserva el CN solicitado. Un perfil utilizado a través de un DMS — referenciado por ID, embebido en el DMS o predeterminado de la CA de enrolamiento — debe mantener el CommonName de la CSR: Honor Subject deshabilitado con un CN de sujeto definido se rechaza con HTTP 400 al guardar el DMS, y se vuelve a comprobar en el enrolamiento.
 
 ### Extensiones de la CSR
 

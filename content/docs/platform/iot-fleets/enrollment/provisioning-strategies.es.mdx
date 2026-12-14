@@ -21,7 +21,7 @@ Para una primera prueba desde el cliente, utiliza [Enrola y conecta un dispositi
 
 Encontrar cualquier dispositivo del mismo DMS activa el control `enable_replaceable_enrollment` antes de comprobar PRE_REGISTRATION. Con el flag desactivado, un dispositivo prerregistrado puede recibir `forbiddenNewEnrollment` incluso estando en **No Identity**. No se presenta ese recorrido como garantizado por seleccionar únicamente PRE_REGISTRATION.
 
-Activar el flag permite repetir `/simpleenroll` para un ID existente. El backend programa un intento diferido de revocación del certificado anterior con `Superseded`; también puede ejecutarlo si después falla la emisión o vinculación. Si no había identidad, el intento puede fallar por falta de serie. El flag no es una transacción de sustitución ni garantiza restaurar el estado anterior.
+Activar el flag permite repetir `/simpleenroll` para un ID existente. El certificado sustituido se revoca con `Superseded` solo después de firmar el nuevo certificado y confirmar su vinculación; si falla la emisión o la vinculación, el dispositivo conserva su certificado actual. Una revocación que falla tras una vinculación correcta solo se registra como advertencia y no se reintenta.
 
 Prueba el caso exacto de tu versión antes de habilitarlo en una población. Para una identidad ya operativa y una renovación autorizada, utiliza `/simplereenroll`; para recuperar una identidad, sigue [Renovación y recuperación](/docs/platform/iot-fleets/est/configuration) y confirma el estado persistido antes de reintentar.
 

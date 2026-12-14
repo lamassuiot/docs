@@ -23,6 +23,8 @@ Prepara confianza del servidor EST y acceso desde el dispositivo con [Despliegue
     ### Selecciona la CA de enrolamiento
 
     Elige **Enrollment CA** y un perfil explícito apropiado para la identidad final. Mantén CN compatible con `Device ID`. El certificado de prueba debe permitir el uso previsto y terminar dentro de la vigencia del emisor.
+
+    El perfil debe dejar el CommonName del certificado como el ID del dispositivo. Al guardar el DMS — en creación o actualización — la operación falla con HTTP 400 y el mensaje `DMS issuance profile overrides the certificate CommonName, which must be the device ID` si el perfil resuelto sobreescribe el CommonName (`honor_subject` deshabilitado con un CommonName de sujeto definido). La comprobación cubre un perfil embebido en el DMS, uno referenciado por `issuance_profile_id` y el perfil por defecto de la CA de enrolamiento. Como el perfil puede cambiar después de guardar el DMS, el enrolamiento y el reenrolamiento vuelven a comprobarlo.
   </Step>
   <Step>
     ### Configura EST

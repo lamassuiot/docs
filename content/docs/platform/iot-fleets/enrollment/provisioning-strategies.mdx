@@ -21,7 +21,7 @@ For an initial client test, use [Enroll and connect a device](/docs/platform/iot
 
 Finding any device owned by the same DMS triggers the `enable_replaceable_enrollment` check before PRE_REGISTRATION. With the flag disabled, a preregistered device can receive `forbiddenNewEnrollment` even in **No Identity**. Selecting PRE_REGISTRATION alone therefore does not establish a working path.
 
-Enabling the flag permits repeated `/simpleenroll` for an existing ID. The backend schedules a deferred attempt to revoke the previous certificate with `Superseded`; it can also run if later issuance or binding fails. Without an identity, that attempt can fail because no serial exists. The flag does not provide a replacement transaction or guarantee restoration of previous state.
+Enabling the flag permits repeated `/simpleenroll` for an existing ID. The superseded certificate is revoked with `Superseded` only after the new certificate is signed and its binding confirmed; if issuance or binding fails, the device keeps its current certificate. A revocation that fails after a successful binding is only logged as a warning and not retried.
 
 Test the exact case on your version before enabling it for a population. For an operational identity with authorized renewal, use `/simplereenroll`; for recovery, follow [Renewal and recovery](/docs/platform/iot-fleets/est/configuration) and check persisted state before retrying.
 

@@ -5,7 +5,7 @@ description: Registra, inspecciona y retira dispositivos comprobando su identida
 
 Esta guía se dirige al operador de una flota. Necesitas permisos sobre dispositivos, DMS y certificados para las acciones que vayas a realizar. Una flota se organiza mediante esos recursos, etiquetas y metadatos; no se crea un objeto independiente de «flota».
 
-Cada dispositivo tiene un `Device ID`, un DMS propietario (`dms_owner`) y, cuando está aprovisionado, un slot de identidad con una versión activa y versiones anteriores. En los flujos descritos, mantén el `Common Name` de la CSR y del certificado igual al `Device ID`: la vinculación utiliza ese CN para actualizar el dispositivo.
+Cada dispositivo tiene un `Device ID`, un DMS propietario (`dms_owner`) y, cuando está aprovisionado, un slot de identidad con una versión activa y versiones anteriores. En los flujos descritos, mantén el `Common Name` de la CSR y del certificado igual al `Device ID`: la vinculación actualiza el dispositivo mediante su Device ID, registrado en los metadatos de vinculación del certificado. En certificados emitidos por DMS esta igualdad se exige, de modo que en la práctica el CN coincide con el Device ID.
 
 ## Estados del dispositivo
 
@@ -93,7 +93,7 @@ Antes de **Decommission**, inventaría identidades activas y anteriores, conexio
 El backend guarda **Decommissioned** e intenta revocar el certificado de la versión activa con `CessationOfOperation` si el slot no estaba expirado o revocado. No recorre todo el historial. La revocación diferida puede fallar después de guardar la baja; verifica su resultado por serie.
 
 <Callout type="warn" title="Comprueba la retirada completa">
-  El estado retirado protege las actualizaciones normales del dispositivo y su slot. No constituye una garantía de que toda solicitud EST sea rechazada antes de emitir: la vinculación puede omitir un dispositivo retirado sin devolver error. Confirma que no quedan certificados o permisos utilizables y bloquea nuevas admisiones en el control correspondiente.
+  El estado retirado protege las actualizaciones normales del dispositivo y su slot. El enrolamiento, el reenrolamiento y la vinculación de una nueva identidad se rechazan antes de firmar cualquier certificado, con el mensaje `device status does not allow this operation`. Aun así, confirma que no quedan certificados o permisos utilizables: la baja no revoca ese historial por sí sola. Bloquea nuevas admisiones en el control correspondiente.
 </Callout>
 
 Conserva los registros según tu política de auditoría. No reutilices un ID retirado para ocultar el cambio de equipo.

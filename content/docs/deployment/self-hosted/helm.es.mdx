@@ -257,7 +257,7 @@ services:
 
 Para un motor así, el KMS lee — cuando están definidas — las variables de entorno `LAMASSU_AWS_SECRET_ACCESS_KEY_<ENGINE-ID>` (que sustituye el `secret_access_key` configurado) y `LAMASSU_AWS_SESSION_TOKEN_<ENGINE-ID>` (que sustituye el `session_token` configurado). `<ENGINE-ID>` sigue la misma regla de normalización que las variables de PIN de PKCS#11: el ID del motor se pasa a mayúsculas y cada carácter fuera de `[A-Za-z0-9]` se sustituye por `_`. El motor `aws-prod.1` lee `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_PROD_1`; un ID puramente numérico como `12345` funciona igual. El `access_key_id` siempre proviene de la configuración y no puede sobrescribirse.
 
-El entorno gana siempre que una variable de override esté definida. Los motores con `auth_method: default` o `role`, los tipos de motor que no son de AWS y los demás servicios no se ven afectados: las variables nombradas para ellos se ignoran silenciosamente, así que definir `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_DEFAULT` no cambia un motor que se autentica con `default`.
+El entorno gana siempre que una variable de override esté definida. Estas reglas se aplican solo a las variables `LAMASSU_AWS_*`: los motores con `auth_method: default` o `role`, los tipos de motor que no son de AWS y los demás servicios no se ven afectados, y las variables nombradas para ellos se ignoran silenciosamente — definir `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_DEFAULT` no cambia un motor que se autentica con `default`. Los motores Azure Key Vault con `auth_method: secret` tienen su propio override — consulta [Credenciales de los motores Azure del KMS (autenticación secret)](#credenciales-de-los-motores-azure-del-kms-autenticación-secret).
 
 Sea cual sea su origen, `secret_access_key` y `session_token` aparecen como `*************` donde el KMS escribe su configuración como texto o YAML, como el volcado de depuración del arranque.
 
@@ -270,6 +270,33 @@ El KMS no llega a arrancar — con un error que empieza por `could not configure
 - dos IDs de motor se normalizan al mismo nombre de variable (por ejemplo `aws-one` y `aws.one`) y esa variable está definida
 - el `secret_access_key` o el `session_token` de un motor AWS static no es una cadena en la configuración, aunque no haya variables de entorno definidas
 - un motor tiene un ID que no puede leerse como nombre — una comprobación que ahora se aplica a todos los tipos de motor, no solo a PKCS#11
+
+El entorno se lee cuando arranca el KMS: reinicia el KMS después de rotar un valor de override.
+
+### Credenciales de los motores Azure del KMS (autenticación secret)
+
+Para motores `azure_keyvault` y `azure_keyvault_secrets` con `auth_method: secret`, el KMS lee — cuando está definida — la variable de entorno `LAMASSU_AZURE_CLIENT_SECRET_<ENGINE-ID>`, que sustituye el `client_secret` del YAML. Un motor con autenticación secret define sus credenciales inline:
+
+```yaml
+services:
+  kms:
+    cryptoEngines:
+      engines:
+        - id: azure-prod.1
+          type: azure_keyvault
+          auth_method: secret
+          tenant_id: 00000000-0000-0000-0000-000000000000
+          client_id: 11111111-1111-1111-1111-111111111111
+          client_secret: example-client-secret
+```
+
+Para un motor así, el KMS lee — cuando está definida — `LAMASSU_AZURE_CLIENT_SECRET_<ENGINE-ID>`, que sustituye el `client_secret` configurado. `<ENGINE-ID>` sigue la misma regla de normalización que las variables de override de AWS: el ID del motor se pasa a mayúsculas y cada carácter fuera de `[A-Za-z0-9]` se sustituye por `_`. El motor `azure-prod.1` lee `LAMASSU_AZURE_CLIENT_SECRET_AZURE_PROD_1`; un ID puramente numérico como `12345` funciona igual. `tenant_id` y `client_id` siempre provienen de la configuración y no pueden sobrescribirse.
+
+El entorno gana siempre que la variable de override esté definida. Los motores Azure con `auth_method: default`, `certificate` o `emulator`, los tipos de motor que no son de Azure y los demás servicios no se ven afectados: las variables nombradas para ellos se ignoran silenciosamente.
+
+Sea cual sea su origen, `client_secret` aparece como `*************` donde el KMS escribe su configuración como texto o YAML, igual que los secrets de AWS.
+
+El KMS no llega a arrancar — con un error que empieza por `could not configure credential environment overrides:` — bajo las mismas condiciones que la lista de AWS: una variable de override definida pero vacía, dos motores que comparten un ID mientras la variable de override de Azure para ese ID está definida, o dos IDs de motor que se normalizan al mismo nombre de variable mientras esa variable está definida. Se añade un caso específico de Azure: un `client_secret` que no es una cadena en la configuración falla con el error `Azure engine "<id>": client_secret must be a string`, aunque no haya variables de entorno definidas.
 
 El entorno se lee cuando arranca el KMS: reinicia el KMS después de rotar un valor de override.
 

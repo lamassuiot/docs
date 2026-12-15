@@ -257,7 +257,7 @@ services:
 
 For such an engine, the KMS reads — when set — the environment variables `LAMASSU_AWS_SECRET_ACCESS_KEY_<ENGINE-ID>` (replacing the configured `secret_access_key`) and `LAMASSU_AWS_SESSION_TOKEN_<ENGINE-ID>` (replacing the configured `session_token`). `<ENGINE-ID>` follows the same normalization rule as the PKCS#11 PIN variables: the engine ID is uppercased and every character outside `[A-Za-z0-9]` becomes `_`. The engine `aws-prod.1` reads `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_PROD_1`; a purely numeric ID such as `12345` works the same way. `access_key_id` always comes from the configuration and cannot be overridden.
 
-The environment wins whenever an override variable is set. Engines with `auth_method: default` or `role`, non-AWS engine types and the other services are unaffected: variables named for them are silently ignored, so setting `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_DEFAULT` does not change an engine that authenticates with `default`.
+The environment wins whenever an override variable is set. These rules apply to the `LAMASSU_AWS_*` variables only: engines with `auth_method: default` or `role`, non-AWS engine types and the other services are unaffected, and variables named for them are silently ignored — setting `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_DEFAULT` does not change an engine that authenticates with `default`. Azure Key Vault engines with `auth_method: secret` have their own override — see [KMS Azure engine credentials (secret auth)](#kms-azure-engine-credentials-secret-auth).
 
 Whatever their source, `secret_access_key` and `session_token` appear as `*************` wherever the KMS writes its configuration as text or YAML, such as the startup debug dump.
 
@@ -270,6 +270,33 @@ The KMS fails to start — with an error beginning `could not configure credenti
 - two engine IDs normalize to the same variable name (for example `aws-one` and `aws.one`) while that variable is set
 - a static AWS engine's `secret_access_key` or `session_token` is not a string in the configuration, even with no environment variables set
 - an engine has an ID that cannot be read as a name — a check that now applies to every engine type, not only PKCS#11
+
+The environment is read when the KMS starts: restart the KMS after rotating an override value.
+
+### KMS Azure engine credentials (secret auth)
+
+For `azure_keyvault` and `azure_keyvault_secrets` engines with `auth_method: secret`, the KMS reads — when set — the environment variable `LAMASSU_AZURE_CLIENT_SECRET_<ENGINE-ID>`, which replaces the YAML `client_secret`. A secret-auth engine sets its credentials inline:
+
+```yaml
+services:
+  kms:
+    cryptoEngines:
+      engines:
+        - id: azure-prod.1
+          type: azure_keyvault
+          auth_method: secret
+          tenant_id: 00000000-0000-0000-0000-000000000000
+          client_id: 11111111-1111-1111-1111-111111111111
+          client_secret: example-client-secret
+```
+
+For such an engine, the KMS reads — when set — `LAMASSU_AZURE_CLIENT_SECRET_<ENGINE-ID>`, replacing the configured `client_secret`. `<ENGINE-ID>` follows the same normalization rule as the AWS override variables: the engine ID is uppercased and every character outside `[A-Za-z0-9]` becomes `_`. The engine `azure-prod.1` reads `LAMASSU_AZURE_CLIENT_SECRET_AZURE_PROD_1`; a purely numeric ID such as `12345` works the same way. `tenant_id` and `client_id` always come from the configuration and cannot be overridden.
+
+The environment wins whenever the override variable is set. Azure engines with `auth_method: default`, `certificate` or `emulator`, non-Azure engine types and the other services are unaffected: variables named for them are silently ignored.
+
+Whatever its source, `client_secret` appears as `*************` wherever the KMS writes its configuration as text or YAML, like the AWS secrets.
+
+The KMS fails to start — with an error beginning `could not configure credential environment overrides:` — under the same conditions as the AWS list: an override variable set but empty, two engines sharing an ID while the Azure override variable for that ID is set, or two engine IDs that normalize to the same variable name while that variable is set. One Azure-specific case applies on top: a `client_secret` that is not a string in the configuration fails with `Azure engine "<id>": client_secret must be a string`, even with no environment variables set.
 
 The environment is read when the KMS starts: restart the KMS after rotating an override value.
 

@@ -28,7 +28,7 @@ The audit body includes:
 
 <div className="lm-diff-ins lm-diff-block">
   <Callout type="warn" title="Breaking change: the .error failure types are gone">
-    Failure records used to carry their own <code>audit.\<type>.error</code> event types. Those types no longer exist. Stored Alerts subscriptions that match <code>audit.\<type>.error</code> (or a bare <code>\<type>.error</code>) and conditions that rely on the former <code>has\_error</code>, <code>input</code> and <code>output</code> fields stop matching and must be updated by hand; there is no automatic migration.
+    Failure records used to carry their own <code>audit.\<type>.error</code> event types. Those types no longer exist. Stored Alerts subscriptions and direct event-bus consumers that match <code>audit.\<type>.error</code> (or a bare <code>\<type>.error</code>) must be updated by hand to match <code>audit.\<type></code> and check <code>outcome</code> for failures. Conditions that rely on the former <code>has\_error</code>, <code>input</code> and <code>output</code> fields no longer behave as before and must also be updated by hand; there is no automatic migration.
   </Callout>
 </div>
 

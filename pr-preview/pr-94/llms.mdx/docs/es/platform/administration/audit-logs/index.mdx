@@ -28,7 +28,7 @@ El cuerpo de auditoría incluye:
 
 <div className="lm-diff-ins lm-diff-block">
   <Callout type="warn" title="Cambio disruptivo: los tipos de fallo .error desaparecen">
-    Los registros de fallo antes llevaban su propio tipo de evento <code>audit.\<type>.error</code>. Esos tipos ya no existen. Las suscripciones almacenadas en Alerts que coincidan con <code>audit.\<type>.error</code> (o con un <code>\<type>.error</code> sin más) y las condiciones que dependan de los antiguos campos <code>has\_error</code>, <code>input</code> y <code>output</code> dejan de coincidir y deben actualizarse a mano; no existe migración automática.
+    Los registros de fallo antes llevaban su propio tipo de evento <code>audit.\<type>.error</code>. Esos tipos ya no existen. Las suscripciones almacenadas en Alerts y los consumidores directos del bus de eventos que coincidan con <code>audit.\<type>.error</code> (o con un <code>\<type>.error</code> sin más) deben actualizarse a mano para que coincidan con <code>audit.\<type></code> y comprueben <code>outcome</code> para detectar los fallos. Las condiciones que dependan de los antiguos campos <code>has\_error</code>, <code>input</code> y <code>output</code> dejan de comportarse como antes y también deben actualizarse a mano; no existe migración automática.
   </Callout>
 </div>
 

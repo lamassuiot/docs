@@ -153,7 +153,9 @@ Cambiar el contenido de un Secret no reinicia los pods que lo consumen: los serv
 
 Para producción, gestiona los Secrets con el External Secrets Operator (ESO), que el chart no instala. El `charts/lamassu/README.md` del repositorio Helm documenta en su sección *Secret management* un ejemplo completo y funcional: instalar external-secrets 0.20.2, un `ClusterSecretStore` de prueba, los recursos `ExternalSecret` y la espera antes de instalar el chart. Su proveedor Fake es solo para pruebas — sustitúyelo por la configuración de tu proveedor para cualquier uso que vaya más allá de un entorno desechable; AWS Secrets Manager, Vault, Azure Key Vault, GCP Secret Manager y otros proveedores están documentados en [external-secrets.io](https://external-secrets.io/latest/provider/).
 
-Todas estas credenciales pasan a Secrets: el resto de values, incluida la configuración de los motores criptográficos, sigue en el archivo de values — salvo que los motores PKCS#11 ahora referencian también su PIN desde un Secret, mediante `pinSecret`, y los motores criptográficos AWS que usan claves de acceso almacenadas referencian sus credenciales desde un Secret, mediante `credentialsSecret` — consulta [Pines de los motores criptográficos del KMS (PKCS#11)](#pines-de-los-motores-criptográficos-del-kms-pkcs11) y [Credenciales de los motores criptográficos AWS](#credenciales-de-los-motores-criptográficos-aws). Las credenciales del conector AWS también pueden referenciarse desde un Secret, mediante `credentialsSecret` — consulta [Credenciales del conector AWS](#credenciales-del-conector-aws).
+Todas estas credenciales pasan a Secrets: el resto de values, incluida la configuración de los motores criptográficos, sigue en el archivo de values — salvo que los motores PKCS#11 ahora referencian también su PIN desde un Secret, mediante `pinSecret`, los motores criptográficos AWS que usan claves de acceso almacenadas referencian sus credenciales desde un Secret, mediante `credentialsSecret`, y los motores Azure Key Vault con `auth_method: secret` referencian su client secret desde un Secret, mediante `credentialsSecret` — consulta [Pines de los motores criptográficos del KMS (PKCS#11)](#pines-de-los-motores-criptográficos-del-kms-pkcs11), [Credenciales de los motores criptográficos AWS](#credenciales-de-los-motores-criptográficos-aws) y [Credenciales de los motores criptográficos Azure](#credenciales-de-los-motores-criptográficos-azure). Las credenciales del conector AWS también pueden referenciarse desde un Secret, mediante `credentialsSecret` — consulta [Credenciales del conector AWS](#credenciales-del-conector-aws).
+
+Cada entrada de motor criptográfico se valida de forma estricta, sea cual sea su tipo: se rechazan los valores inline `client_secret`, `secret_access_key`, `session_token` y `pin` en cualquier capitalización, y cada entrada debe usar la clave exacta `type` en minúsculas, con un valor en minúsculas y sin espacios en blanco alrededor.
 
 Credenciales del conector AWS [#credenciales-del-conector-aws]
 
@@ -204,11 +206,37 @@ Con `auth_method: default` (o sin definir) más `credentialsSecret`, el Secret d
 
 El Secret debe existir ya en el namespace del release antes de instalar o actualizar. La autenticación estática por motor inyecta `LAMASSU_AWS_SECRET_ACCESS_KEY_<ENGINE-ID>` y, cuando se define `sessionTokenKey`, `LAMASSU_AWS_SESSION_TOKEN_<ENGINE-ID>` — el ID del motor se pasa a mayúsculas y cada carácter fuera de `[A-Z0-9_]` se sustituye por `_` — y una colisión con otro motor, con el `module_extra_options.env` de PKCS#11 o con `services.kms.extraEnv` hace fallar el render.
 
-Como con los demás Secrets de credenciales, cambiar el contenido del Secret no reinicia los pods del KMS: reinicia el KMS después de rotar una credencial. El bloque `credentialsSecret` nunca llega a la configuración renderizada, así que el ConfigMap del KMS no contiene ningún contenido de Secret.
+Como con los demás Secrets de credenciales, cambiar el contenido del Secret no reinicia los pods del KMS: reinicia el KMS después de rotar una credencial. El bloque `credentialsSecret` nunca llega a la configuración renderizada, así que el ConfigMap del KMS no contiene ningún contenido de Secret. Estas restricciones no se limitan a AWS: todas las entradas de motor criptográfico se validan igual, y los motores Azure Key Vault siguen el mismo patrón de `credentialsSecret` — consulta [Credenciales de los motores criptográficos Azure](#credenciales-de-los-motores-criptográficos-azure).
 
 La autenticación estática requiere una imagen de KMS que incluya el soporte de backend de [lamassuiot/lamassuiot#912](https://github.com/lamassuiot/lamassuiot/pull/912).
 
 El `charts/lamassu/README.md` del repositorio Helm documenta la configuración de los motores criptográficos AWS.
+
+Credenciales de los motores criptográficos Azure [#credenciales-de-los-motores-criptográficos-azure]
+
+Los motores criptográficos Azure `azure_keyvault` y `azure_keyvault_secrets` son nuevos en 4.0.0. Cuando se autentican con `auth_method: secret`, el client secret debe venir de un Secret de Kubernetes referenciado mediante el bloque obligatorio `credentialsSecret`:
+
+```yaml
+services:
+  kms:
+    cryptoEngines:
+      defaultEngineID: azure-prod.1
+      engines:
+        - id: azure-prod.1
+          type: azure_keyvault
+          vault_url: https://example.vault.azure.net
+          auth_method: secret
+          tenant_id: example-tenant-id
+          client_id: example-client-id
+          credentialsSecret:
+            name: azure-kms-credentials
+```
+
+`credentialsSecret.name` es obligatorio; el opcional `credentialsSecret.clientSecretKey` señala la clave de datos del Secret que contiene el client secret (por defecto `client_secret`). `tenant_id` y `client_id` siguen en el archivo de values. El chart inyecta el client secret en el contenedor del KMS como `LAMASSU_AZURE_CLIENT_SECRET_<ENGINE-ID>` — el ID del motor se pasa a mayúsculas y cada carácter fuera de `[A-Z0-9]` se sustituye por `_` — y nunca llega al ConfigMap renderizado. Los IDs de los motores deben ser distintos: dos motores Azure con el mismo ID — o que generen la misma variable de entorno de credenciales — hacen fallar el render. Como con los demás Secrets de credenciales, cambiar el contenido del Secret no reinicia los pods del KMS: reinicia el KMS después de rotar el client secret.
+
+`auth_method: certificate` no cambia: conserva `key_path`/`certificate_path` y no admite `credentialsSecret` — que también está prohibido cuando `auth_method` no está definido. Las reglas de credenciales inline y de la clave `type` en minúsculas descritas antes se aplican a estos motores igual que a todos los demás.
+
+El `charts/lamassu/README.md` del repositorio Helm documenta la configuración de los motores criptográficos Azure.
 
 Pines de los motores criptográficos del KMS (PKCS#11) [#pines-de-los-motores-criptográficos-del-kms-pkcs11]
 

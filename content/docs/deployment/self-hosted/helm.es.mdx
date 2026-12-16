@@ -156,7 +156,7 @@ Para producción, gestiona los Secrets con el External Secrets Operator (ESO), q
 
 Todas estas credenciales pasan a Secrets: el resto de values, incluida la configuración de los motores criptográficos, sigue en el archivo de values — salvo que los motores PKCS#11 ahora referencian también su PIN desde un Secret, mediante `pinSecret`, los motores criptográficos AWS que usan claves de acceso almacenadas referencian sus credenciales desde un Secret, mediante `credentialsSecret`, y los motores Azure Key Vault con `auth_method: secret` referencian su client secret desde un Secret, mediante `credentialsSecret` — consulta [Pines de los motores criptográficos del KMS (PKCS#11)](#pines-de-los-motores-criptográficos-del-kms-pkcs11), [Credenciales de los motores criptográficos AWS](#credenciales-de-los-motores-criptográficos-aws) y [Credenciales de los motores criptográficos Azure](#credenciales-de-los-motores-criptográficos-azure). Las credenciales del conector AWS también pueden referenciarse desde un Secret, mediante `credentialsSecret` — consulta [Credenciales del conector AWS](#credenciales-del-conector-aws).
 
-Cada entrada de motor criptográfico se valida de forma estricta, sea cual sea su tipo: se rechazan los valores inline `client_secret`, `secret_access_key`, `session_token` y `pin` en cualquier capitalización, y cada entrada debe usar la clave exacta `type` en minúsculas, con un valor en minúsculas y sin espacios en blanco alrededor.
+Cada entrada de motor criptográfico se valida de forma estricta, sea cual sea su tipo: se rechazan las claves inline `client_secret`, `secret_access_key`, `session_token` y `pin` en cualquier capitalización, y cada entrada debe usar la clave exacta `type` en minúsculas, con un valor en minúsculas y sin espacios en blanco alrededor.
 
 ### Credenciales del conector AWS
 
@@ -233,7 +233,7 @@ services:
             name: azure-kms-credentials
 ```
 
-`credentialsSecret.name` es obligatorio; el opcional `credentialsSecret.clientSecretKey` señala la clave de datos del Secret que contiene el client secret (por defecto `client_secret`). `tenant_id` y `client_id` siguen en el archivo de values. El chart inyecta el client secret en el contenedor del KMS como `LAMASSU_AZURE_CLIENT_SECRET_<ENGINE-ID>` — el ID del motor se pasa a mayúsculas y cada carácter fuera de `[A-Z0-9]` se sustituye por `_` — y nunca llega al ConfigMap renderizado. Los IDs de los motores deben ser distintos: dos motores Azure con el mismo ID — o que generen la misma variable de entorno de credenciales — hacen fallar el render. Como con los demás Secrets de credenciales, cambiar el contenido del Secret no reinicia los pods del KMS: reinicia el KMS después de rotar el client secret.
+`credentialsSecret.name` es obligatorio; el opcional `credentialsSecret.clientSecretKey` señala la clave de datos del Secret que contiene el client secret (por defecto `client_secret`). `tenant_id` y `client_id` siguen en el archivo de values. El chart inyecta el client secret en el contenedor del KMS como `LAMASSU_AZURE_CLIENT_SECRET_<ENGINE-ID>` — el ID del motor se pasa a mayúsculas y cada carácter fuera de `[A-Z0-9_]` se sustituye por `_` — y nunca llega al ConfigMap renderizado. Dos motores Azure referenciados mediante `credentialsSecret` cuyos IDs son idénticos o se normalizan a la misma variable de entorno de credenciales hacen fallar el render. Redefinir los nombres generados `LAMASSU_AZURE_CLIENT_SECRET_*` en `services.kms.extraEnv` o en el `module_extra_options.env` de PKCS#11 también hace fallar el render. Como con los demás Secrets de credenciales, cambiar el contenido del Secret no reinicia los pods del KMS: reinicia el KMS después de rotar el client secret.
 
 `auth_method: certificate` no cambia: conserva `key_path`/`certificate_path` y no admite `credentialsSecret` — que también está prohibido cuando `auth_method` no está definido. Las reglas de credenciales inline y de la clave `type` en minúsculas descritas antes se aplican a estos motores igual que a todos los demás.
 
@@ -268,38 +268,7 @@ El `charts/lamassu/README.md` del repositorio Helm documenta los campos de `pinS
 
 ### Credenciales de los motores AWS del KMS (autenticación static)
 
-Para motores `aws_kms` y `aws_secrets_manager` que se autentican con credenciales AWS estáticas, el KMS lee dos variables de entorno opcionales por motor que sobrescriben los valores `secret_access_key` y `session_token` de la configuración del motor. Un motor static define sus credenciales inline:
-
-```yaml
-services:
-  kms:
-    cryptoEngines:
-      engines:
-        - id: aws-prod.1
-          type: aws_kms
-          auth_method: static
-          access_key_id: AKIAIOSFODNN7EXAMPLE
-          secret_access_key: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
-          session_token: AQoDYXdzEPTakenExampleToken
-```
-
-Para un motor así, el KMS lee — cuando están definidas — las variables de entorno `LAMASSU_AWS_SECRET_ACCESS_KEY_<ENGINE-ID>` (que sustituye el `secret_access_key` configurado) y `LAMASSU_AWS_SESSION_TOKEN_<ENGINE-ID>` (que sustituye el `session_token` configurado). `<ENGINE-ID>` sigue la misma regla de normalización que las variables de PIN de PKCS#11: el ID del motor se pasa a mayúsculas y cada carácter fuera de `[A-Za-z0-9]` se sustituye por `_`. El motor `aws-prod.1` lee `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_PROD_1`; un ID puramente numérico como `12345` funciona igual. El `access_key_id` siempre proviene de la configuración y no puede sobrescribirse.
-
-El entorno gana siempre que una variable de override esté definida. Los motores con `auth_method: default` o `role`, los tipos de motor que no son de AWS y los demás servicios no se ven afectados: las variables nombradas para ellos se ignoran silenciosamente, así que definir `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_DEFAULT` no cambia un motor que se autentica con `default`.
-
-Sea cual sea su origen, `secret_access_key` y `session_token` aparecen como `*************` donde el KMS escribe su configuración como texto o YAML, como el volcado de depuración del arranque.
-
-A diferencia de los PIN de PKCS#11, las credenciales AWS estáticas definidas inline en los valores se renderizan en el ConfigMap del KMS y cualquiera con acceso a los ConfigMaps del namespace del release puede leerlas.
-
-El KMS no llega a arrancar — con un error que empieza por `could not configure credential environment overrides:` — cuando:
-
-- hay una variable de override definida pero vacía, aunque el valor de YAML exista
-- dos motores comparten un ID y hay una variable de override de AWS definida para ese ID
-- dos IDs de motor se normalizan al mismo nombre de variable (por ejemplo `aws-one` y `aws.one`) y esa variable está definida
-- el `secret_access_key` o el `session_token` de un motor AWS static no es una cadena en la configuración, aunque no haya variables de entorno definidas
-- un motor tiene un ID que no puede leerse como nombre — una comprobación que ahora se aplica a todos los tipos de motor, no solo a PKCS#11
-
-El entorno se lee cuando arranca el KMS: reinicia el KMS después de rotar un valor de override.
+Un motor `aws_kms` o `aws_secrets_manager` con `auth_method: static` mantiene `access_key_id` en el archivo de values y toma la clave de acceso secreta — y, si está configurado, el token de sesión — del Secret de Kubernetes referenciado mediante su bloque obligatorio `credentialsSecret`. El chart inyecta en el contenedor del KMS las variables de entorno `LAMASSU_AWS_*` por motor a partir de ese Secret; redefinir esos nombres generados en `services.kms.extraEnv` o en el `module_extra_options.env` de un motor PKCS#11 hace fallar el render. Los valores inline `secret_access_key` y `session_token` se rechazan, y el ConfigMap del KMS no contiene ningún material secreto. Consulta [Credenciales de los motores criptográficos AWS](#credenciales-de-los-motores-criptográficos-aws) para ver las reglas completas.
 
 ### TLS con un Secret existente
 

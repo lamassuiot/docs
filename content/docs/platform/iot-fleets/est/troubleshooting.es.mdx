@@ -9,7 +9,7 @@ Diagnostica una operación y un dispositivo cada vez. Anota DMS/APS, endpoint, h
 
 ### Códigos de error y diagnóstico
 
-El controlador EST devuelve normalmente 400 al rechazar entrada y 500 cuando el servicio rechaza o falla la operación. Un 500 también puede representar una denegación de política; no implica que reintentar sea seguro. Gateway puede generar sus propios códigos y cuerpos. Revisa el cuerpo real y el resultado persistido.
+El controlador EST devuelve normalmente 400 al rechazar entrada, 409 `enrollment denied` cuando el DMS deniega el enrolamiento o la renovación, y 500 cuando el servicio falla; un 500 no implica que reintentar sea seguro. El 409 es deliberadamente genérico: toda clase de denegación — un dispositivo retirado o desconocido, un dispositivo registrado en otro DMS, sustitución deshabilitada, ningún dispositivo preregistrado, un certificado actual revocado o ausente, una solicitud fuera de ventana o un sujeto no coincidente — devuelve la misma respuesta, de modo que un cliente no puede saber cuál se aplicó y el motivo concreto solo está en los logs del servicio DMS Manager. Gateway puede generar sus propios códigos y cuerpos. Revisa el cuerpo real y el resultado persistido.
 
 | Síntoma o mensaje | Qué revisar |
 |---|---|
@@ -26,14 +26,16 @@ El controlador EST devuelve normalmente 400 al rechazar entrada y 500 cuando el 
 | `webhook mTLS certificate and key are invalid: …` | El certificado y la clave no forman un par coincidente. Introduce ambos valores del mismo par; la comprobación se ejecuta al guardar el DMS y de nuevo en cada llamada del webhook. |
 | 400 `struct validation error` al crear o actualizar un DMS | La configuración del webhook de la operación que lo usa no es válida. Revisa `external_webhook_settings` en [DMS](/docs/platform/iot-fleets/est/configuration#ajustes-del-webhook-externo). |
 | `DMS issuance profile overrides the certificate CommonName, which must be the device ID` | HTTP 400 al guardar el DMS: el perfil resuelto sobreescribe el CommonName, que debe seguir siendo el ID del dispositivo. Un perfil cambiado después de guardar el DMS se vuelve a comprobar en el enrolamiento y en el reenrolamiento, donde falla con HTTP 500. Consulta [DMS](/docs/platform/iot-fleets/enrollment/dms) y [Perfiles](/docs/platform/pki/certificate-profiles). |
-| `device status does not allow this operation` | El dispositivo está en estado **Decommissioned**. El enrolamiento, el reenrolamiento y la vinculación de identidad lo rechazan antes de firmar cualquier certificado; comprueba certificados y permisos restantes en [Dispositivos e identidades](/docs/platform/iot-fleets/device-management). |
+| HTTP 409 `enrollment denied` en enroll o reenroll | El DMS rechazó la operación. Toda clase de denegación devuelve este mismo cuerpo genérico, de modo que un cliente no puede distinguir el motivo; localízalo en los logs del servicio DMS Manager y revisa la causa correspondiente abajo. |
+| `device status does not allow this operation` en una llamada a la API de dispositivos | No es una respuesta de EST: el Device Manager la devuelve con `422` cuando el dispositivo está retirado, o cuando una baja se rechaza porque no se puede verificar la pertenencia de un certificado. Consulta [Dispositivos e identidades](/docs/platform/iot-fleets/device-management). |
 | HTTP 500 con cuerpo `err` en enroll o reenroll | Los fallos del servicio llegan al cliente EST como 500 con un cuerpo de `err` más el mensaje; los errores de autorización del webhook se nombran ahí. |
-| `device not preregistered` | PRE_REGISTRATION requiere la entrada de inventario previa. |
-| `forbiddenNewEnrollment` | Un dispositivo ya existente exige sustitución habilitada, incluso en No Identity. Investiga antes de activar el flag. |
-| DMS propietario distinto | CN/ID, inventario global y DMS dueño; no reutilices un ID de otro contexto. |
-| `invalid RawSubject bytes` | Sujeto de la CSR frente al certificado actual. Conserva sus atributos, además del CN. |
-| `invalid reenroll window` | NotAfter de la identidad actual y reenrollment_delta. Los umbrales de alerta no cambian esa ventana. |
-| Certificado actual revocado | Renovación rechazada; prepara recuperación autorizada según la causa. |
+| 409 `enrollment denied`: dispositivo no preregistrado | PRE_REGISTRATION requiere la entrada de inventario previa. |
+| 409 `enrollment denied`: sustitución no habilitada | Un dispositivo ya existente exige sustitución habilitada, incluso en No Identity. Investiga antes de activar el flag. |
+| 409 `enrollment denied`: dispositivo registrado en otro DMS | CN/ID, inventario global y DMS dueño; no reutilices un ID de otro contexto. |
+| 409 `enrollment denied`: sujeto no coincidente | Sujeto de la CSR frente al certificado actual. Conserva sus atributos, además del CN. |
+| 409 `enrollment denied`: fuera de la ventana de reenrolamiento | NotAfter de la identidad actual y reenrollment_delta. Los umbrales de alerta no cambian esa ventana. |
+| 409 `enrollment denied`: certificado actual revocado | Renovación rechazada; prepara recuperación autorizada según la causa. |
+| 409 `enrollment denied`: dispositivo retirado | La retirada es definitiva; el enrolamiento y la renovación siguen rechazándose. Comprueba certificados y permisos restantes en [Dispositivos e identidades](/docs/platform/iot-fleets/device-management). |
 | Error de CA, perfil o firma | CA activa, clave disponible, perfil seleccionado y restricciones. Un cacerts correcto no prueba emisión. |
 | HTTP 200 sin conexión del dispositivo | Pareja instalada, cadena, usos, confianza y permisos del consumidor. Comprueba también el slot e historial. |
 | Timeout o error después de emitir | Certificados nuevos, slot actual y estado de la identidad anterior antes de repetir. |

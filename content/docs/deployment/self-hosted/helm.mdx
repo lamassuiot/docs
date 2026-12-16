@@ -154,7 +154,7 @@ Changing a Secret's contents does not roll the pods that consume it: the service
 
 For production, manage the Secrets with the External Secrets Operator (ESO), which the chart does not install. The `charts/lamassu/README.md` in the Helm repository documents a complete working example in its *Secret management* section: installing external-secrets 0.20.2, a test `ClusterSecretStore`, the `ExternalSecret` resources and the wait before installing the chart. Its Fake provider is for testing only — replace it with your provider's configuration for anything beyond a throwaway environment; AWS Secrets Manager, Vault, Azure Key Vault, GCP Secret Manager and other providers are documented at [external-secrets.io](https://external-secrets.io/latest/provider/).
 
-These credentials all move into Secrets: the other values, including the crypto-engine settings, stay in the values file — except that PKCS#11 engines now reference their PIN from a Secret too, with `pinSecret`, and AWS crypto engines that use stored access keys reference their credentials from a Secret with `credentialsSecret` — see [KMS crypto-engine PINs (PKCS#11)](#kms-crypto-engine-pins-pkcs11) and [AWS crypto-engine credentials](#aws-crypto-engine-credentials). AWS IoT connector credentials can be referenced from a Secret as well, with `credentialsSecret` — see [AWS connector credentials](#aws-connector-credentials).
+These credentials all move into Secrets: the other values, including the crypto-engine settings, stay in the values file — except that PKCS#11 engines now reference their PIN from a Secret too, with `pinSecret`, AWS crypto engines that use stored access keys reference their credentials from a Secret with `credentialsSecret`, and Azure crypto engines that authenticate with a client secret reference their credentials from a Secret with `credentialsSecret` — see [KMS crypto-engine PINs (PKCS#11)](#kms-crypto-engine-pins-pkcs11), [AWS crypto-engine credentials](#aws-crypto-engine-credentials) and [Azure crypto-engine credentials](#azure-crypto-engine-credentials). AWS IoT connector credentials can be referenced from a Secret as well, with `credentialsSecret` — see [AWS connector credentials](#aws-connector-credentials).
 
 ### AWS connector credentials
 
@@ -210,6 +210,32 @@ As with the other credential Secrets, changing the Secret's contents does not ro
 Static authentication requires a KMS image that includes the backend support from [lamassuiot/lamassuiot#912](https://github.com/lamassuiot/lamassuiot/pull/912).
 
 The `charts/lamassu/README.md` in the Helm repository documents the AWS crypto engine configuration.
+
+### Azure crypto-engine credentials
+
+For `azure_keyvault` and `azure_keyvault_secrets` engines with `auth_method: secret`, the `tenant_id`, `client_id` and `vault_url` stay in the values file and the client secret goes into an existing Kubernetes Secret in the release namespace, referenced through `credentialsSecret`:
+
+```yaml
+services:
+  kms:
+    cryptoEngines:
+      defaultEngineID: azure-prod.1
+      engines:
+        - id: azure-prod.1
+          type: azure_keyvault
+          vault_url: https://example.vault.azure.net
+          auth_method: secret
+          tenant_id: example-tenant-id
+          client_id: example-client-id
+          credentialsSecret:
+            name: azure-key-vault-credentials
+```
+
+`credentialsSecret.name` is required, and the optional `credentialsSecret.clientSecretKey` points at the Secret data key holding the client secret (default `client_secret`). Inline `client_secret` remains supported and is mutually exclusive with `credentialsSecret` — remove it when using the Secret. The chart injects the Secret reference into the KMS container and strips the `credentialsSecret` block before rendering, so the KMS ConfigMap contains no Secret contents.
+
+As with the other credential Secrets, changing the Secret's contents does not roll the KMS pods: restart KMS after rotating a credential.
+
+The `charts/lamassu/README.md` in the Helm repository documents the Azure crypto engine configuration.
 
 ### KMS crypto-engine PINs (PKCS#11)
 

@@ -18,7 +18,7 @@ For an initial client test, use [Enroll and connect a device](/docs/platform/iot
 
 Preregistration and replacement [#preregistration-and-replacement]
 
-Finding any device owned by the same DMS triggers the `enable_replaceable_enrollment` check before PRE\_REGISTRATION. With the flag disabled, a preregistered device can receive `forbiddenNewEnrollment` even in **No Identity**. Selecting PRE\_REGISTRATION alone therefore does not establish a working path.
+Finding any device owned by the same DMS triggers the `enable_replaceable_enrollment` check before PRE\_REGISTRATION. With the flag disabled, a preregistered device can receive <del className="lm-diff-del">`forbiddenNewEnrollment` even in </del>**<del className="lm-diff-del">No Identity</del>**<ins className="lm-diff-ins">the generic HTTP 409 `enrollment denied` even in </ins>**<ins className="lm-diff-ins">No Identity</ins>**<ins className="lm-diff-ins">. The reason is recorded in the DMS Manager service logs</ins>. Selecting PRE\_REGISTRATION alone therefore does not establish a working path.
 
 Enabling the flag permits repeated `/simpleenroll` for an existing ID. The superseded certificate is revoked with `Superseded` only after the new certificate is signed and its binding confirmed; if issuance or binding fails, the device keeps its current certificate. A revocation that fails after a successful binding is only logged as a warning and not retried.
 

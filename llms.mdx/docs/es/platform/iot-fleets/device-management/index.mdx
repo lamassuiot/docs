@@ -8,15 +8,15 @@ Cada dispositivo tiene un `Device ID`, un DMS propietario (`dms_owner`) y, cuand
 
 Estados del dispositivo [#estados-del-dispositivo]
 
-| Vista operativa     | Interpretación                                                                                                                   |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| **No Identity**     | Hay registro, pero todavía no hay identidad asociada.                                                                            |
-| **Active**          | El slot está activo; comprueba además las fechas, estado y usos del certificado.                                                 |
-| **Renewal Pending** | La identidad está en la ventana operativa de renovación.                                                                         |
-| **Expiring Soon**   | Se aproxima al vencimiento según los umbrales configurados.                                                                      |
-| **Expired**         | La identidad ha vencido.                                                                                                         |
-| **Revoked**         | La identidad está marcada como revocada. Una suspensión en cascada desde su CA se muestra aquí y se levanta al reactivar esa CA. |
-| **Decommissioned**  | El registro está retirado y no vuelve al estado operativo mediante una actualización normal.                                     |
+| Vista operativa     | Interpretación                                                                                                                                                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **No Identity**     | Hay registro, pero todavía no hay identidad asociada.                                                                                                                                                                              |
+| **Active**          | El slot está activo; comprueba además las fechas, estado y usos del certificado.                                                                                                                                                   |
+| **Renewal Pending** | La identidad está en la ventana operativa de renovación.                                                                                                                                                                           |
+| **Expiring Soon**   | Se aproxima al vencimiento según los umbrales configurados.                                                                                                                                                                        |
+| **Expired**         | La identidad ha vencido.                                                                                                                                                                                                           |
+| **Revoked**         | La identidad está marcada como revocada. Una suspensión en cascada desde su CA se muestra aquí y se levanta al reactivar esa CA, salvo que el dispositivo esté retirado: entonces su identidad queda revocada de forma definitiva. |
+| **Decommissioned**  | El registro está retirado y no vuelve al estado operativo mediante una actualización normal.                                                                                                                                       |
 
 Los estados de dispositivo, slot y [certificado](/docs/platform/pki/concepts/certificate-lifecycle) son distintos. Los eventos y trabajos pueden actualizar la vista después de guardar el certificado; una etiqueta **Active** no prueba aceptación por un consumidor.
 
@@ -86,16 +86,18 @@ Localiza la serie activa en el historial y revócala con una razón apropiada. C
 
 La revocación no elimina el dispositivo. Tampoco habilita automáticamente una nueva inscripción: la recuperación depende de su credencial, estado y política DMS. `CertificateHold` puede reactivarse bajo las condiciones de PKI; otras razones bloquean cambios posteriores del certificado.
 
-Un certificado suspendido por una cascada de suspensión de una CA se muestra como **Revoked** y vuelve a estar activo cuando se reactiva esa CA. Si su certificado caducó durante la suspensión, el trabajo de monitorización lo marca de nuevo como caducado tras la reactivación. Si tú revocas una identidad suspendida, esa revocación es permanente.
+Un certificado suspendido por una cascada de suspensión de una CA se muestra como **Revoked** y vuelve a estar activo cuando se reactiva esa CA, salvo que su dispositivo esté retirado: entonces la identidad queda revocada de forma definitiva y sigue revocada tras la reactivación. Si su certificado caducó durante la suspensión, el trabajo de monitorización lo marca de nuevo como caducado tras la reactivación. Si tú revocas una identidad suspendida, esa revocación es permanente.
 
 Retira un dispositivo [#retira-un-dispositivo]
 
 Antes de **Decommission**, inventaría identidades activas y anteriores, conexiones y permisos del destino. Prepara su retirada en el consumidor.
 
-El backend guarda **Decommissioned** e intenta revocar el certificado de la versión activa con `CessationOfOperation` si el slot no estaba expirado o revocado. No recorre todo el historial. La revocación diferida puede fallar después de guardar la baja; verifica su resultado por serie.
+El backend revoca la identidad de forma definitiva antes de guardar **Decommissioned**: toda versión del certificado de la identidad que esté activa o suspendida — no solo la activa — se revoca con `CessationOfOperation`, de modo que las versiones que una sustitución dejó activas y las suspendidas por una cascada de CA se eliminan juntas. Las versiones ya caducadas o revocadas con una razón irrevocable se dejan como están, y una serie que no aparece en la CA se omite con una advertencia.
+
+La revocación se ejecuta antes de guardar el estado: si falla, la baja se aborta con el dispositivo sin cambios y puede reintentarse, y el reintento solo revoca lo que quede. Si no se puede verificar que un certificado referenciado por el dispositivo le pertenece, la baja se rechaza con `422` y el mensaje `device status does not allow this operation`, y el dispositivo conserva su estado anterior: resuelve la pertenencia antes de retirarlo. Una vez retirado el dispositivo, las actualizaciones de su slot de identidad se rechazan con el mismo mensaje.
 
 <Callout type="warn" title="Comprueba la retirada completa">
-  El estado retirado protege las actualizaciones normales del dispositivo y su slot. El enrolamiento, el reenrolamiento y la vinculación de una nueva identidad se rechazan antes de firmar cualquier certificado, con el mensaje `device status does not allow this operation`. Aun así, confirma que no quedan certificados o permisos utilizables: la baja no revoca ese historial por sí sola. Bloquea nuevas admisiones en el control correspondiente.
+  El estado retirado protege las actualizaciones normales del dispositivo y su slot. El enrolamiento, el reenrolamiento y la vinculación de una nueva identidad se rechazan antes de firmar cualquier certificado, y el cliente EST solo recibe una denegación genérica `enrollment denied`; el motivo concreto está en los logs del servicio DMS Manager (consulta [Diagnóstico de enrolamiento](/docs/platform/iot-fleets/est/troubleshooting)). Aun así, comprueba certificados o permisos utilizables fuera de Lamassu y bloquea nuevas admisiones en el control correspondiente.
 </Callout>
 
 Conserva los registros según tu política de auditoría. No reutilices un ID retirado para ocultar el cambio de equipo.

@@ -18,7 +18,7 @@ Para una primera prueba desde el cliente, utiliza [Enrola y conecta un dispositi
 
 Prerregistro y sustitución [#prerregistro-y-sustitución]
 
-Encontrar cualquier dispositivo del mismo DMS activa el control `enable_replaceable_enrollment` antes de comprobar PRE\_REGISTRATION. Con el flag desactivado, un dispositivo prerregistrado puede recibir `forbiddenNewEnrollment` incluso estando en **No Identity**. No se presenta ese recorrido como garantizado por seleccionar únicamente PRE\_REGISTRATION.
+Encontrar cualquier dispositivo del mismo DMS activa el control `enable_replaceable_enrollment` antes de comprobar PRE\_REGISTRATION. Con el flag desactivado, un dispositivo prerregistrado puede recibir el HTTP 409 genérico `enrollment denied` incluso estando en **No Identity**. El motivo se registra en los logs del servicio DMS Manager. No se presenta ese recorrido como garantizado por seleccionar únicamente PRE\_REGISTRATION.
 
 Activar el flag permite repetir `/simpleenroll` para un ID existente. El certificado sustituido se revoca con `Superseded` solo después de firmar el nuevo certificado y confirmar su vinculación; si falla la emisión o la vinculación, el dispositivo conserva su certificado actual. Una revocación que falla tras una vinculación correcta solo se registra como advertencia y no se reintenta.
 

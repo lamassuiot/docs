@@ -8,15 +8,15 @@ Each device has a `Device ID`, one owning DMS (`dms_owner`) and, once provisione
 
 Device states [#device-states]
 
-| Operational view    | Meaning                                                                                                        |
-| ------------------- | -------------------------------------------------------------------------------------------------------------- |
-| **No Identity**     | A record exists without an associated identity.                                                                |
-| **Active**          | The slot is active; also check certificate dates, status and usages.                                           |
-| **Renewal Pending** | The identity is in the operational renewal window.                                                             |
-| **Expiring Soon**   | Expiration is approaching according to configured thresholds.                                                  |
-| **Expired**         | The identity has expired.                                                                                      |
-| **Revoked**         | The identity is marked revoked. A hold cascaded from its CA shows here and is lifted when that CA is released. |
-| **Decommissioned**  | The record is retired and ordinary updates do not restore operation.                                           |
+| Operational view    | Meaning                                                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **No Identity**     | A record exists without an associated identity.                                                                                                                                            |
+| **Active**          | The slot is active; also check certificate dates, status and usages.                                                                                                                       |
+| **Renewal Pending** | The identity is in the operational renewal window.                                                                                                                                         |
+| **Expiring Soon**   | Expiration is approaching according to configured thresholds.                                                                                                                              |
+| **Expired**         | The identity has expired.                                                                                                                                                                  |
+| **Revoked**         | The identity is marked revoked. A hold cascaded from its CA shows here and is lifted when that CA is released, unless the device is decommissioned: its identity is then revoked for good. |
+| **Decommissioned**  | The record is retired and ordinary updates do not restore operation.                                                                                                                       |
 
 Device, slot and [certificate](/docs/platform/pki/concepts/certificate-lifecycle) states are distinct. Events and jobs can update the view after saving a certificate; an **Active** label does not establish consumer acceptance.
 
@@ -86,16 +86,18 @@ Locate the active serial in history and revoke it with an appropriate reason. Ve
 
 Revocation does not remove the device. It does not automatically enable another enrollment either: recovery depends on its credential, status and DMS policy. `CertificateHold` can be reactivated under PKI conditions; other reasons block subsequent certificate changes.
 
-A certificate suspended by a CA hold cascade shows as **Revoked** and returns to active when the holding CA is released. If its certificate expired during the hold, the monitoring job marks it as expired again after the release. If you revoke a held identity yourself, that revocation is permanent.
+A certificate suspended by a CA hold cascade shows as **Revoked** and returns to active when the holding CA is released, unless its device is decommissioned: then the identity is revoked for good and stays revoked after the release. If its certificate expired during the hold, the monitoring job marks it as expired again after the release. If you revoke a held identity yourself, that revocation is permanent.
 
 Decommission a device [#decommission-a-device]
 
 Before **Decommission**, inventory active and previous identities, connections and destination permissions. Prepare retirement in the consumer.
 
-The backend saves **Decommissioned** and attempts to revoke the active version’s certificate with `CessationOfOperation` if the slot was not expired or revoked. It does not traverse all history. Deferred revocation can fail after retirement is saved; check the result by serial.
+The backend revokes the identity for good before saving **Decommissioned**: every certificate version of the identity that is active or on hold — not only the active one — is revoked with `CessationOfOperation`, so versions left active by a replacement and versions suspended by a CA hold are removed together. Versions already expired or revoked with an irrevocable reason are left as they are, and a serial missing from the CA is skipped with a warning.
+
+The revocation runs before the status is saved: if it fails, the decommission aborts with the device unchanged and can be retried, and the retry only revokes what is left. If a certificate referenced by the device cannot be verified as owned by it, the decommission is rejected with `422` and the message `device status does not allow this operation`, and the device keeps its previous status: resolve the ownership before retiring it. Once the device is decommissioned, updates to its identity slot are rejected with the same message.
 
 <Callout type="warn" title="Check complete retirement">
-  Retired status protects ordinary device and slot updates. Enrollment, re-enrollment and binding of a new identity are rejected before any certificate is signed, with the message `device status does not allow this operation`. Still, check for remaining usable certificates or permissions: decommission does not revoke that history by itself. Block new admission in the relevant control.
+  Retired status protects ordinary device and slot updates. Enrollment, re-enrollment and binding of a new identity are rejected before any certificate is signed, and the EST client only receives a generic `enrollment denied` refusal; the specific reason is in the DMS Manager service logs (see [Enrollment troubleshooting](/docs/platform/iot-fleets/est/troubleshooting)). Still, check for remaining usable certificates or permissions outside Lamassu, and block new admission in the relevant control.
 </Callout>
 
 Retain records according to audit policy. Do not reuse a retired ID to hide an equipment change.

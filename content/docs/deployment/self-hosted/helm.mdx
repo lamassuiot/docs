@@ -156,7 +156,7 @@ For production, manage the Secrets with the External Secrets Operator (ESO), whi
 
 These credentials all move into Secrets: the other values, including the crypto-engine settings, stay in the values file — except that PKCS#11 engines now reference their PIN from a Secret too, with `pinSecret`, AWS crypto engines that use stored access keys reference their credentials from a Secret with `credentialsSecret`, and Azure Key Vault engines that authenticate with `auth_method: secret` reference their client secret from a Secret with `credentialsSecret` — see [KMS crypto-engine PINs (PKCS#11)](#kms-crypto-engine-pins-pkcs11), [AWS crypto-engine credentials](#aws-crypto-engine-credentials) and [Azure crypto-engine credentials](#azure-crypto-engine-credentials). AWS IoT connector credentials can be referenced from a Secret as well, with `credentialsSecret` — see [AWS connector credentials](#aws-connector-credentials).
 
-Every crypto-engine entry is validated strictly, whatever its type: inline `client_secret`, `secret_access_key`, `session_token` and `pin` values are rejected in any capitalization, and each entry must use the exact lowercase `type` key with a lowercase value and no surrounding whitespace.
+Every crypto-engine entry is validated strictly, whatever its type: inline `client_secret`, `secret_access_key`, `session_token` and `pin` keys are rejected in any capitalization, and each entry must use the exact lowercase `type` key with a lowercase value and no surrounding whitespace.
 
 ### AWS connector credentials
 
@@ -233,7 +233,7 @@ services:
             name: azure-kms-credentials
 ```
 
-`credentialsSecret.name` is required; the optional `credentialsSecret.clientSecretKey` points at the Secret data key holding the client secret (default `client_secret`). `tenant_id` and `client_id` stay in the values file. The chart injects the client secret into the KMS container as `LAMASSU_AZURE_CLIENT_SECRET_<ENGINE-ID>` — the engine ID is uppercased and every character outside `[A-Z0-9]` becomes `_` — and it never reaches the rendered ConfigMap. Engine IDs must be distinct: two Azure engines sharing an ID — or generating the same credential environment variable — fail rendering. As with the other credential Secrets, changing the Secret's contents does not roll the KMS pods: restart KMS after rotating the client secret.
+`credentialsSecret.name` is required; the optional `credentialsSecret.clientSecretKey` points at the Secret data key holding the client secret (default `client_secret`). The Secret must already exist in the release namespace before you install or upgrade. `tenant_id` and `client_id` stay in the values file. The chart injects the client secret into the KMS container as `LAMASSU_AZURE_CLIENT_SECRET_<ENGINE-ID>` — the engine ID is uppercased and every character outside `[A-Z0-9_]` becomes `_` — and it never reaches the rendered ConfigMap. Two Azure engines referenced through `credentialsSecret` whose IDs are identical or normalize to the same credential environment variable fail rendering. Redefining the generated `LAMASSU_AZURE_CLIENT_SECRET_*` names in `services.kms.extraEnv` or PKCS#11 `module_extra_options.env` also fails rendering. As with the other credential Secrets, changing the Secret's contents does not roll the KMS pods: restart KMS after rotating the client secret.
 
 `auth_method: certificate` is unchanged: it keeps `key_path`/`certificate_path` and forbids `credentialsSecret` — which is also forbidden when `auth_method` is not set at all. The inline-credential and lowercase `type` rules above apply to these engines as to every other type.
 
@@ -268,38 +268,7 @@ The `charts/lamassu/README.md` in the Helm repository documents the `pinSecret` 
 
 ### KMS AWS engine credentials (static auth)
 
-For `aws_kms` and `aws_secrets_manager` engines that authenticate with static AWS credentials, the KMS reads two optional per-engine environment variables that override the `secret_access_key` and `session_token` values in the engine configuration. A static engine sets its credentials inline:
-
-```yaml
-services:
-  kms:
-    cryptoEngines:
-      engines:
-        - id: aws-prod.1
-          type: aws_kms
-          auth_method: static
-          access_key_id: AKIAIOSFODNN7EXAMPLE
-          secret_access_key: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
-          session_token: AQoDYXdzEPTakenExampleToken
-```
-
-For such an engine, the KMS reads — when set — the environment variables `LAMASSU_AWS_SECRET_ACCESS_KEY_<ENGINE-ID>` (replacing the configured `secret_access_key`) and `LAMASSU_AWS_SESSION_TOKEN_<ENGINE-ID>` (replacing the configured `session_token`). `<ENGINE-ID>` follows the same normalization rule as the PKCS#11 PIN variables: the engine ID is uppercased and every character outside `[A-Za-z0-9]` becomes `_`. The engine `aws-prod.1` reads `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_PROD_1`; a purely numeric ID such as `12345` works the same way. `access_key_id` always comes from the configuration and cannot be overridden.
-
-The environment wins whenever an override variable is set. Engines with `auth_method: default` or `role`, non-AWS engine types and the other services are unaffected: variables named for them are silently ignored, so setting `LAMASSU_AWS_SECRET_ACCESS_KEY_AWS_DEFAULT` does not change an engine that authenticates with `default`.
-
-Whatever their source, `secret_access_key` and `session_token` appear as `*************` wherever the KMS writes its configuration as text or YAML, such as the startup debug dump.
-
-Unlike PKCS#11 PINs, static AWS credentials provided inline in the values are rendered into the KMS ConfigMap and can be read by anyone with access to ConfigMaps in the release namespace.
-
-The KMS fails to start — with an error beginning `could not configure credential environment overrides:` — when:
-
-- an override variable is set but empty, even when the YAML value exists
-- two engines share an ID while an AWS override variable for that ID is set
-- two engine IDs normalize to the same variable name (for example `aws-one` and `aws.one`) while that variable is set
-- a static AWS engine's `secret_access_key` or `session_token` is not a string in the configuration, even with no environment variables set
-- an engine has an ID that cannot be read as a name — a check that now applies to every engine type, not only PKCS#11
-
-The environment is read when the KMS starts: restart the KMS after rotating an override value.
+A static `aws_kms` or `aws_secrets_manager` engine keeps `access_key_id` in the values file and takes the secret access key — and, when configured, the session token — from the Kubernetes Secret referenced through its required `credentialsSecret` block. The chart injects the per-engine `LAMASSU_AWS_*` environment variables from that Secret; redefining those generated names in `services.kms.extraEnv` or in a PKCS#11 engine's `module_extra_options.env` fails rendering. Inline `secret_access_key` and `session_token` values are rejected, and the KMS ConfigMap contains no secret material. See [AWS crypto-engine credentials](#aws-crypto-engine-credentials) for the full rules.
 
 ### TLS with an existing Secret
 

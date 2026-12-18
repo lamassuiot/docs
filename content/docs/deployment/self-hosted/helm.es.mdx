@@ -148,7 +148,7 @@ Los Secrets deben existir antes de instalar o actualizar: el job de migración d
 
 - `postgres.existingSecret` (por defecto `lamassu-postgres`) y `amqp.existingSecret` (por defecto `lamassu-amqp`) son obligatorios siempre.
 - `services.alerts.smtp_server.existingSecret` está vacío por defecto, lo que significa SMTP sin autenticación. Defínelo, junto con sus nombres de clave, solo cuando tu servidor SMTP exija autenticación.
-- Cada entrada de `services.authz.credentials` nombra su `database` y usa el Secret global de PostgreSQL — `postgres.existingSecret` con sus nombres de clave configurados — salvo que la entrada defina su propio `existingSecret`.
+- Cuando se omite `services.authz.credentials`, el chart genera las asignaciones de schemas por sí mismo: el schema `pki` usa la base de datos `pki` y el schema `authz` usa la base de datos nombrada por `services.authz.database` (por defecto `authz`). Las entradas explícitas se conservan y tienen prioridad sobre estos valores por defecto, y cada entrada nombra su `database` y usa el Secret global de PostgreSQL — `postgres.existingSecret` con sus nombres de clave configurados — salvo que la entrada defina su propio `existingSecret`. Definir `LAMASSU_AUTHZ_DB_USERNAME`/`LAMASSU_AUTHZ_DB_PASSWORD` o `LAMASSU_AUTHZ_CREDENTIALS_<SCHEMA>_USERNAME`/`_PASSWORD` en `services.authz.extraEnv` hace fallar el render — elimina la entrada en conflicto.
 
 Cambiar el contenido de un Secret no reinicia los pods que lo consumen: los servicios leen las credenciales cuando arrancan. Reinicia los pods afectados después de rotar una credencial.
 

@@ -1,0 +1,115 @@
+# Audit logs (/docs/pr-preview/pr-108/platform/administration/audit-logs)
+
+
+
+Lamassu instruments the mutable operations of its services with audit events. Each event describes the operation, the principals that matched, the request, the result, the outcome and, on failure, the error.
+
+What an event contains [#what-an-event-contains]
+
+The audit body includes:
+
+* <code>principals</code>: who the operation is attributed to. The field is always populated: the matching principal id for authorized requests; <code>system:</code>-prefixed values for internal service calls, background jobs and event-bus handlers; <code>x509:\<CN>/\<serial></code> for EST client-certificate authentication (<code>x509-unverified:</code> when authentication failed); <code>webhook:\<name></code> (or <code>webhook:\<host></code> when the webhook has no name) for EST webhook authentication; <code>anonymous</code> for unauthenticated EST; and <code>unknown</code> when no identity is available. Combined EST authentication can list several principals.
+* <code>action</code>: the operation that was audited, for example <code>ca.create</code>;
+* <code>outcome</code>: whether the operation succeeded or failed;
+* <code>error</code>: present only on failure. An object with <code>code</code> and <code>message</code>;
+* <code>request</code>: redacted copy of the input. Absent when redaction could not complete;
+* <code>result</code>: redacted copy of the output. Present only on success, and only when the operation produced output.
+
+Every record of an action publishes one type, <code>audit.\<action></code> (for example <code>audit.dms.create</code>). Failures publish the same type, distinguished by <code>outcome</code> and the <code>error</code> field; the former <code>audit.\<action>.error</code> failure types no longer exist. The CloudEvents event additionally adds source, identifier, date and type. Its <code>subject</code> names the affected resource, for example <code>ca/\<id></code>, <code>certificate/\<serial></code>, <code>profile/\<id></code>, <code>kms/\<uuid></code>, <code>device/\<id></code>, <code>device-group/\<id></code>, <code>dms/\<id></code> or <code>crl/\<ca-id></code>. A failed creation that produces no output has no subject. Records of the same operation across services also share the same CloudEvents <code>traceid</code>, so you can follow one operation end to end.
+
+<Callout type="warn" title="Breaking change: the .error failure types are gone">
+  Failure records used to carry their own <code>audit.\<type>.error</code> event types. Those types no longer exist. Stored Alerts subscriptions and direct event-bus consumers that match <code>audit.\<type>.error</code> (or a bare <code>\<type>.error</code>) must be updated by hand to match <code>audit.\<type></code> and check <code>outcome</code> for failures. Conditions that rely on the former <code>has\_error</code>, <code>input</code> and <code>output</code> fields no longer behave as before and must also be updated by hand; there is no automatic migration.
+</Callout>
+
+<Callout type="info" title="Failed attempts are audited too">
+  The middlewares publish the record after executing the operation, whether it succeeded or returned an error. This lets you investigate attempts as well as confirmed changes.
+</Callout>
+
+On failure, <code>error.code</code> is one of <code>validation</code> (bad input, HTTP 400/422), <code>unauthorized</code> (401), <code>forbidden</code> (403), <code>not\_found</code> (404), <code>conflict</code> (409) or <code>unavailable</code> (503). Anything else, including EST rejections for now, is <code>internal</code>; the human-readable text stays in <code>error.message</code>.
+
+Coverage [#coverage]
+
+The backend applies auditing to mutations of:
+
+* authorities, certificates and issuance profiles;
+* keys and KMS engines;
+* devices and identities;
+* DMSs and enrollment operations;
+* validation functions and CRL;
+* principals, policies and authorization grants.
+
+Do not confuse these events with domain events. A domain event announces that a resource changed so another component can react; the audit event keeps input, output and principal context for investigation.
+
+Publication and persistence [#publication-and-persistence]
+
+Services publish audit records to the event bus when their PublisherEventBus is enabled. The backend code does not, by itself, implement a queryable, durable audit file.
+
+<Callout type="warn" title="The bus does not replace a compliance archive">
+  If you need retention, search, tamper protection or regulatory export, connect a consumer that persists the events into the system approved by your organization.
+</Callout>
+
+Design the consumer to:
+
+* subscribe to the <code>audit.#</code> types, which cover every record of every action, success and failure alike;
+* keep the complete CloudEvent unmodified;
+* record the ingestion time and detect duplicates by ID;
+* encrypt in transit and at rest;
+* restrict reading and deletion to a role separate from the PKI operator;
+* apply an explicit retention and legal hold policy;
+* alert if it stops consuming or the pending queue grows.
+
+Sensitive data [#sensitive-data]
+
+The <code>request</code> and <code>result</code> fields can contain subjects, metadata, public material, configuration or error messages. Evaluate their classification before sending them to an external platform.
+
+<Callout type="warn" title="Known credentials are removed before publication, fail-closed">
+  Known credentials are removed from <code>request</code> and <code>result</code> before publication: webhook client secrets, mTLS keys and API keys, imported CA keys, imported private keys and EST client mutual-TLS keys. If removal cannot complete, the record is still published without <code>request</code> and <code>result</code> and with <code>redacted</code> set to <code>failed</code>.
+</Callout>
+
+Do not log private keys, provider secrets or full tokens in automations around Lamassu. Restrict export and apply redaction at the destination without destroying the fields needed for attribution.
+
+A reproducible investigation [#a-reproducible-investigation]
+
+<Steps>
+  <Step>
+    Bound the interval [#bound-the-interval]
+
+    Start from the reported time and normalize every source to UTC.
+  </Step>
+
+  <Step>
+    Identify the operation [#identify-the-operation]
+
+    Filter by event type, service source and resource identifier.
+  </Step>
+
+  <Step>
+    Attribute the principal [#attribute-the-principal]
+
+    Review principals and correlate them with the OIDC provider or the X.509 identity valid at that moment.
+  </Step>
+
+  <Step>
+    Compare intent and result [#compare-intent-and-result]
+
+    Contrast <code>request</code>, <code>outcome</code>/<code>error</code> and <code>result</code>. A failed attempt does not mean the resource changed.
+  </Step>
+
+  <Step>
+    Follow the effect [#follow-the-effect]
+
+    Look for the domain events and service records that share resource and time window. In a CA revocation, include the cascading operations.
+  </Step>
+</Steps>
+
+Periodic verification [#periodic-verification]
+
+Generate a controlled mutation in a test environment and check that:
+
+1. a successful audit event appears;
+2. the principal matches the identity used;
+3. the consumer persists it exactly once;
+4. it can be retrieved by resource, actor and period;
+5. a consumer outage raises an alert.
+
+For metrics, traces and technical logs of the deployment, see [Troubleshooting](/docs/deployment/troubleshooting). Audit answers "who tried to change what"; observability explains how the system behaved.

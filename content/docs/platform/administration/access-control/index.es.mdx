@@ -325,6 +325,7 @@ services:
     bootstrap:
       - principal_id: "oidc:pki-admin"
         principal_name: "PKI Admin"
+        description: "Platform administrator"
         principal_type: "oidc"
         policy_ids:
           # SUPER ADMIN
@@ -338,7 +339,7 @@ services:
               value: "pki-admin"
 ```
 
-El Job Helm de preinstalación y preactualización ejecuta las migraciones de `authz`, precarga las políticas y crea los principales de bootstrap antes de iniciar los servicios. Si el principal ya existe, no lo reemplaza: añade únicamente los grants configurados que todavía falten. Puedes conservar la entrada en `values.yaml` durante las actualizaciones.
+El Job Helm de preinstalación y preactualización ejecuta las migraciones de `authz`, precarga las políticas y crea los principales de bootstrap antes de iniciar los servicios. Si el principal ya existe, no lo reemplaza: añade únicamente los grants configurados que todavía falten. Puedes conservar la entrada en `values.yaml` durante las actualizaciones. Valores como `principal_name` y `description` solo se aplican cuando el principal se crea por primera vez; puedes editar la descripción más tarde desde la interfaz o la API de administración de principales.
 
 <Steps>
   <Step>

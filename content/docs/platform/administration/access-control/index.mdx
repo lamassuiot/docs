@@ -325,6 +325,7 @@ services:
     bootstrap:
       - principal_id: "oidc:pki-admin"
         principal_name: "PKI Admin"
+        description: "Platform administrator"
         principal_type: "oidc"
         policy_ids:
           # SUPER ADMIN
@@ -338,7 +339,7 @@ services:
               value: "pki-admin"
 ```
 
-The pre-install and pre-upgrade Helm Job runs the `authz` migrations, preloads the policies and creates the bootstrap principals before the services start. If the principal already exists, it does not replace it: it only adds the configured grants that are still missing. You can keep the entry in `values.yaml` across upgrades.
+The pre-install and pre-upgrade Helm Job runs the `authz` migrations, preloads the policies and creates the bootstrap principals before the services start. If the principal already exists, it does not replace it: it only adds the configured grants that are still missing. You can keep the entry in `values.yaml` across upgrades. Values such as `principal_name` and `description` are applied only when the principal is first created; you can edit the description later from the principals management UI or API.
 
 <Steps>
   <Step>

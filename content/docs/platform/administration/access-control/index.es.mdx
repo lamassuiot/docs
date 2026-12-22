@@ -190,6 +190,12 @@ Este ejemplo reconoce certificados cuyo CN comienza por `factory-a-` y que está
 
 Usa `any_from_ca` únicamente cuando todas las identidades emitidas por esa CA deban compartir los mismos permisos. Si una CA emite certificados para poblaciones distintas, separa el acceso por serie o CN, o utiliza CAs de emisión diferentes.
 
+## Principales de cargas de trabajo de Kubernetes
+
+En la lista **Principales** de la consola, un pequeño logo de Kubernetes aparece delante del nombre del principal cuando su nombre o descripción es exactamente `k8s:workload:<component>` — por ejemplo `k8s:workload:ca` o `k8s:workload:device-manager`. La marca distingue mayúsculas y no admite texto adicional, de modo que `k8s:workload:CA` no coincide. El icono muestra el tooltip "Kubernetes workload", y en la página de detalles del principal también sustituye al icono principal de la esquina superior izquierda, tanto en principales OIDC como X.509.
+
+El indicador es puramente informativo: no cambia lo que el principal puede hacer, sus permisos ni ningún comportamiento.
+
 ## Cuando coinciden varios principales
 
 Una misma credencial puede coincidir con más de un principal. Es habitual que un usuario coincida con un principal de su equipo y con otro de su función operativa.

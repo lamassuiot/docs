@@ -19,9 +19,9 @@ For an initial client test, use [Enroll and connect a device](/docs/platform/iot
 
 ## Preregistration and replacement
 
-Finding any device owned by the same DMS triggers the `enable_replaceable_enrollment` check before PRE_REGISTRATION. With the flag disabled, a preregistered device can receive the generic HTTP 409 `enrollment denied` even in **No Identity**. The reason is recorded in the DMS Manager service logs. Selecting PRE_REGISTRATION alone therefore does not establish a working path.
+Finding a device owned by the same DMS determines what `/simpleenroll` may do next. If the device has no identity yet — for example, a preregistered entry — its first enrollment completes even with the flag disabled. If the device already holds an identity, the `enable_replaceable_enrollment` check applies before the request proceeds: with the flag disabled, it receives the generic HTTP 409 `enrollment denied`, and the reason is recorded only in the DMS Manager service logs.
 
-Enabling the flag permits repeated `/simpleenroll` for an existing ID. The superseded certificate is revoked with `Superseded` only after the new certificate is signed and its binding confirmed; if issuance or binding fails, the device keeps its current certificate. A revocation that fails after a successful binding is only logged as a warning and not retried.
+Enabling the flag permits repeated `/simpleenroll` for an existing ID. The superseded certificate is revoked with `Superseded` only after the new certificate is signed and its binding confirmed; if issuance or binding fails, the device keeps its current certificate. If the CA issues the new certificate but its binding to the device fails, Lamassu revokes that just-issued certificate so that no unbound certificate remains active: the device keeps its current certificate and the client receives the original bind error, while cleanup failures are only logged. A revocation that fails after a successful binding is only logged as a warning and not retried.
 
 Test the exact case on your version before enabling it for a population. For an operational identity with authorized renewal, use `/simplereenroll`; for recovery, follow [Renewal and recovery](/docs/platform/iot-fleets/est/configuration) and check persisted state before retrying.
 

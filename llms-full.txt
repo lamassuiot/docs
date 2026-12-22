@@ -1056,6 +1056,8 @@ Domain and audit events depend on the bus publisher:
 * inspect dead-letter queues;
 * alert on orphan durable queues and backlog growth.
 
+An event that the service's handler keeps failing to process — including when the handler crashes — is retried three times over roughly 18 seconds, then published to the `lamassu-dlq` dead-letter topic and acknowledged. The service keeps processing later messages, so a failing consumer no longer stalls the rest of its queue. Lamassu ships no consumer for `lamassu-dlq`: on RabbitMQ, bind a queue of your own to that durable exchange to retain and inspect failed events; on AWS, they are republished to the `lamassu-events-v2` SNS topic with the message attribute `topic=lamassu-dlq`, so subscribe with a filter on that topic.
+
 If `amqp.tls` is enabled, verify the TLS side as well:
 
 * confirm the broker listener speaks AMQPS on the configured port — the default port stays `5672` and does not follow TLS automatically;

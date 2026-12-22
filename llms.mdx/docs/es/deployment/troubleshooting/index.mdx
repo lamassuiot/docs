@@ -123,6 +123,8 @@ Los eventos de dominio y auditoría dependen del publisher del bus:
 * inspecciona dead-letter queues;
 * alerta sobre colas durables huérfanas y crecimiento de backlog.
 
+Un evento que el manejador del servicio no deja de fallar al procesar — incluido cuando el manejador sufre un panic — se reintenta tres veces a lo largo de unos 18 segundos y, después, se publica en el topic de dead-letter `lamassu-dlq` y se da por atendido. El servicio sigue procesando los mensajes posteriores, así que un consumidor que falla ya no bloquea el resto de su cola. Lamassu no incluye ningún consumidor para `lamassu-dlq`: en RabbitMQ, enlaza tu propia cola al exchange durable `lamassu-dlq` para retener e inspeccionar los eventos fallidos; en AWS, se republican en el topic de SNS `lamassu-events-v2` con el atributo de mensaje `topic=lamassu-dlq`, así que suscríbete con un filtro sobre ese topic.
+
 Si `amqp.tls` está habilitado, revisa también la parte TLS:
 
 * confirma que el listener del broker hable AMQPS en el puerto configurado — el puerto por defecto sigue siendo `5672` y no cambia automáticamente al habilitar TLS;

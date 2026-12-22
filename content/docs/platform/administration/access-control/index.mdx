@@ -208,6 +208,8 @@ A rule identifies the domain (`namespace`), the data schema (`schema_name`) and 
 
 `direct_grants` limits the rule to concrete identifiers. The value `*` covers all instances of the type. A superadministrator policy uses wildcards in schema, entity, actions and grants; a least-privilege policy should avoid them whenever possible.
 
+A wildcard grant authorizes the action without looking the resource up in the database: a single-entity check on a resource that does not exist yet is allowed, and the service answers "not found" instead of 403. A grant limited to concrete identifiers requires the resource to exist and denies an unknown id with 403, so such grants do not reveal which identifiers are registered. Note that Just-In-Time enrollment depends on this: the platform looks the device up before it is registered, so a device read grant restricted to concrete identifiers denies enrollment of new devices, while a wildcard grant allows it.
+
 ### Access inherited through relations
 
 Rules can follow relations declared between entities. For example, the schema knows the relation of a certificate to its issuing CA, of a device to its DMS and of a certificate to the KMS key that stores its private key, so a grant on the key also covers the certificates that use it. A policy can grant access to a parent resource and propagate selected actions to its related resources.

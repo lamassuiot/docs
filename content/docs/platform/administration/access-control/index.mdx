@@ -90,6 +90,10 @@ A schema can also make an individual route accept the credential from the URL. *
 
 Lamassu's native services embed authorization in their middleware and know the entities they operate on: certificates, CAs, issuance profiles, keys, devices, DMSs or subscriptions, among others.
 
+<Callout type="info" title="One credential per request">
+  When a request carries more than one credential, the service uses the first available one in this order: a client certificate forwarded by the Gateway, then a Bearer JWT, then the certificate of the TLS connection. A Gateway-relayed request without a forwarded client certificate is therefore attributed to the user's JWT identity when the request carries one; only a request with neither a forwarded certificate nor a JWT falls back to the TLS connection certificate, which behind a Gateway is the Gateway's own. This order is fixed and cannot be changed by configuration.
+</Callout>
+
 The decision is made with the domain operation context:
 
 1. The middleware extracts the credential and resolves the matching principals.

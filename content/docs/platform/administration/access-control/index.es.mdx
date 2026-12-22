@@ -90,6 +90,10 @@ Un esquema también puede hacer que una ruta individual acepte la credencial por
 
 Los servicios nativos de Lamassu integran autorización en su middleware y conocen las entidades sobre las que operan: certificados, CAs, perfiles de emisión, claves, dispositivos, DMS o suscripciones, entre otras.
 
+<Callout type="info" title="Una credencial por petición">
+  Cuando una petición lleva más de una credencial, el servicio usa la primera disponible según este orden: un certificado cliente reenviado por el Gateway, después un JWT Bearer y, por último, el certificado de la conexión TLS. Una petición reenviada por el Gateway sin certificado cliente reenviado se atribuye por tanto a la identidad del JWT del usuario cuando la petición lleva uno; solo una petición sin certificado reenviado ni JWT recurre al certificado de la conexión TLS, que tras un Gateway es el del propio Gateway. Este orden es fijo y no puede cambiarse mediante configuración.
+</Callout>
+
 La decisión se toma con el contexto de la operación de dominio:
 
 1. El middleware extrae la credencial y resuelve los principales coincidentes.

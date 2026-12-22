@@ -30,7 +30,7 @@ El controlador EST devuelve normalmente 400 al rechazar entrada, 409 `enrollment
 | `device status does not allow this operation` en una llamada a la API de dispositivos | No es una respuesta de EST: el Device Manager la devuelve con `422` cuando el dispositivo está retirado, o cuando una baja se rechaza porque no se puede verificar la pertenencia de un certificado. Consulta [Dispositivos e identidades](/docs/platform/iot-fleets/device-management). |
 | HTTP 500 con cuerpo `err` en enroll, reenroll o `/serverkeygen` | Los fallos del servicio llegan al cliente EST como 500 con un cuerpo de `err` más el mensaje; los errores de autorización del webhook se nombran ahí. |
 | 409 `enrollment denied`: dispositivo no preregistrado | PRE_REGISTRATION requiere la entrada de inventario previa. |
-| 409 `enrollment denied`: sustitución no habilitada | Un dispositivo ya existente exige sustitución habilitada, incluso en No Identity. Investiga antes de activar el flag. |
+| 409 `enrollment denied`: sustitución no habilitada | El dispositivo ya tiene identidad, por lo que la sustitución debe estar habilitada; un dispositivo sin identidad se admite incluso con el flag desactivado. Investiga antes de activar el flag. |
 | 409 `enrollment denied`: dispositivo registrado en otro DMS | CN/ID, inventario global y DMS dueño; no reutilices un ID de otro contexto. |
 | 409 `enrollment denied`: sujeto no coincidente | Sujeto de la CSR frente al certificado actual. Conserva sus atributos, además del CN. |
 | 409 `enrollment denied`: fuera de la ventana de reenrolamiento | NotAfter de la identidad actual y reenrollment_delta. Los umbrales de alerta no cambian esa ventana. |

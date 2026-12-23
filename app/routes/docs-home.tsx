@@ -27,7 +27,8 @@ export const links: Route.LinksFunction = () => [
 type Copy = {
   metaTitle: string;
   metaDescription: string;
-  heroTitle: string;
+  /** Text around the gradient-highlighted words: [before, highlighted, after]. */
+  heroTitle: [string, string, string];
   heroDescription: string;
   startHere: string;
   apiReference: string;
@@ -35,7 +36,6 @@ type Copy = {
   scriptComment2: string;
   scriptReady: string;
   scriptUp: string;
-  exploreLabel: string;
   exploreTitle: string;
   viewDocs: string;
   capabilitiesTitle: string;
@@ -46,12 +46,18 @@ type Copy = {
   sections: { title: string; description: string }[];
   capabilities: { title: string; description: string }[];
   navLinks: string[];
+  footerTagline: string;
+  footerPrinciple: string;
+  footerDocs: string;
+  footerProject: string;
+  footerWebsite: string;
+  footerSource: string;
 };
 
 const EN_COPY: Copy = {
   metaTitle: "Documentation · Lamassu IoT",
   metaDescription: "Official documentation for the Lamassu IoT platform.",
-  heroTitle: "Lamassu IoT platform documentation",
+  heroTitle: ["Lamassu IoT platform ", "documentation", ""],
   heroDescription:
     "Manage your devices’ PKI and digital identities: certificate authorities, keys, EST enrollment and validation, all from one platform.",
   startHere: "Start here",
@@ -60,7 +66,6 @@ const EN_COPY: Copy = {
   scriptComment2: "# 2. Deploy Lamassu with that IP",
   scriptReady: "# → cluster ready",
   scriptUp: "Lamassu available at https://lamassu.mypki",
-  exploreLabel: "START HERE",
   exploreTitle: "Explore the documentation",
   viewDocs: "View documentation",
   capabilitiesTitle: "Core capabilities",
@@ -103,12 +108,18 @@ const EN_COPY: Copy = {
     },
   ],
   navLinks: ["Platform", "Deployment", "API reference"],
+  footerTagline: "Open PKI for every connected device.",
+  footerPrinciple: "Open source. Open standards.",
+  footerDocs: "Documentation",
+  footerProject: "Lamassu",
+  footerWebsite: "Website",
+  footerSource: "Source code",
 };
 
 const ES_COPY: Copy = {
   metaTitle: "Documentación · Lamassu IoT",
   metaDescription: "Documentación oficial de la plataforma Lamassu IoT.",
-  heroTitle: "Documentación de la plataforma Lamassu IoT",
+  heroTitle: ["", "Documentación", " de la plataforma Lamassu IoT"],
   heroDescription:
     "Gestiona la PKI y las identidades digitales de tus dispositivos: autoridades de certificación, claves, enrolamiento EST y validación, todo desde una única plataforma.",
   startHere: "Empieza aquí",
@@ -117,7 +128,6 @@ const ES_COPY: Copy = {
   scriptComment2: "# 2. Despliega Lamassu con esa IP",
   scriptReady: "# → clúster listo",
   scriptUp: "Lamassu disponible en https://lamassu.mypki",
-  exploreLabel: "EMPIEZA POR AQUI",
   exploreTitle: "Explora la documentación",
   viewDocs: "Ver documentación",
   capabilitiesTitle: "Capacidades principales",
@@ -158,7 +168,16 @@ const ES_COPY: Copy = {
     },
   ],
   navLinks: ["Plataforma", "Despliegue", "Referencia de API"],
+  footerTagline: "Una PKI abierta para cada dispositivo conectado.",
+  footerPrinciple: "Código abierto. Estándares abiertos.",
+  footerDocs: "Documentación",
+  footerProject: "Lamassu",
+  footerWebsite: "Sitio web",
+  footerSource: "Código fuente",
 };
+
+const SITE_URL = "https://www.lamassu.io/";
+const repoUrl = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
 
 const sections = [
   { icon: asset("images/lamassu.svg") },
@@ -176,24 +195,31 @@ export default function DocsHome() {
   const t = locale === "es" ? ES_COPY : EN_COPY;
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="lm-root flex min-h-dvh flex-col">
       <AppBar />
       <style>{HOME_CSS}</style>
-      <div className="lm-home">
-        <div className="lm-page">
-          {/* Hero */}
-          <section className="lm-hero">
+      <main className="lm-home">
+        {/* Hero */}
+        <section className="lm-panel lm-hero">
+          <div className="lm-hero-inner">
             <div className="lm-hero-copy">
-              <h1>{t.heroTitle}</h1>
+              <h1>
+                {t.heroTitle[0]}
+                <span className="lm-mark">{t.heroTitle[1]}</span>
+                {t.heroTitle[2]}
+              </h1>
               <p className="lm-lead">{t.heroDescription}</p>
               <div className="lm-actions">
                 <Link
                   to={sectionHrefs[locale][0]}
-                  className="lm-btn lm-btn-primary"
+                  className="lm-btn lm-btn--white"
                 >
                   {t.startHere}
                 </Link>
-                <Link to={docsPath("api-reference/ca")} className="lm-btn">
+                <Link
+                  to={docsPath("api-reference/ca")}
+                  className="lm-btn lm-btn--outline"
+                >
                   {t.apiReference}
                 </Link>
               </div>
@@ -245,193 +271,226 @@ export default function DocsHome() {
                 </div>
               </div>
             </div>
-          </section>
+          </div>
+        </section>
 
-          {/* Explore */}
-          <section className="lm-section">
-            <p className="lm-kicker">{t.exploreLabel}</p>
-            <h2>{t.exploreTitle}</h2>
-            <div className="lm-waves">
-              {sections.map((section, index) => (
-                <Link
-                  key={sectionHrefs[locale][index]}
-                  to={sectionHrefs[locale][index]}
-                  className={`lm-wave lm-wave--${WAVE_TONES[index]}`}
-                >
-                  <img
-                    src={section.icon}
-                    alt=""
-                    aria-hidden
-                    className="lm-wave-mark"
-                  />
-                  <span className="lm-wave-label">{t.navLinks[index]}</span>
-                  <h3>{t.sections[index].title}</h3>
-                  <p>{t.sections[index].description}</p>
-                  <span className="lm-wave-cta">
-                    {t.viewDocs}
-                    <ArrowRight className="size-3.5" />
-                  </span>
-                </Link>
-              ))}
+        {/* Explore */}
+        <section className="lm-section">
+          <h2>{t.exploreTitle}</h2>
+          <div className="lm-waves">
+            {sections.map((section, index) => (
               <Link
-                to={docsPath("api-reference/ca")}
-                className="lm-wave lm-wave--api"
+                key={sectionHrefs[locale][index]}
+                to={sectionHrefs[locale][index]}
+                className={`lm-wave lm-wave--${WAVE_TONES[index]}`}
               >
-                <span className="lm-wave-mark lm-wave-mark--svg" aria-hidden>
-                  <ScalarIcon />
-                </span>
-                <span className="lm-wave-label">{t.navLinks[2]}</span>
-                <h3>{t.apiReference}</h3>
-                <p>
-                  {locale === "es"
-                    ? "Explora de forma interactiva los endpoints REST de Lamassu IoT."
-                    : "Explore the REST endpoints of Lamassu IoT interactively."}
-                </p>
+                <img
+                  src={section.icon}
+                  alt=""
+                  aria-hidden
+                  className="lm-wave-mark"
+                />
+                <span className="lm-wave-label">{t.navLinks[index]}</span>
+                <h3>{t.sections[index].title}</h3>
+                <p>{t.sections[index].description}</p>
                 <span className="lm-wave-cta">
                   {t.viewDocs}
                   <ArrowRight className="size-3.5" />
                 </span>
               </Link>
-            </div>
-          </section>
+            ))}
+            <Link
+              to={docsPath("api-reference/ca")}
+              className="lm-wave lm-wave--api"
+            >
+              <span className="lm-wave-mark lm-wave-mark--svg" aria-hidden>
+                <ScalarIcon />
+              </span>
+              <span className="lm-wave-label">{t.navLinks[2]}</span>
+              <h3>{t.apiReference}</h3>
+              <p>
+                {locale === "es"
+                  ? "Explora de forma interactiva los endpoints REST de Lamassu IoT."
+                  : "Explore the REST endpoints of Lamassu IoT interactively."}
+              </p>
+              <span className="lm-wave-cta">
+                {t.viewDocs}
+                <ArrowRight className="size-3.5" />
+              </span>
+            </Link>
+          </div>
+        </section>
 
-          {/* CTA */}
-          <section className="lm-section">
-            <div className="flex flex-col items-start gap-6 rounded-2xl bg-fd-primary px-8 py-10 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="text-xl font-bold text-fd-primary-foreground">
-                  {t.ctaTitle}
-                </h3>
-                <p className="mt-2 max-w-md text-sm leading-relaxed text-fd-primary-foreground/80">
-                  {t.ctaDescription}
-                </p>
-              </div>
-              <a
-                href={`https://github.com/${gitConfig.user}/${gitConfig.repo}`}
-                className="inline-flex h-10 shrink-0 items-center rounded-lg bg-fd-primary-foreground px-5 text-sm font-semibold text-fd-primary transition-opacity hover:opacity-90"
-              >
-                {t.ctaGithub}
-              </a>
-            </div>
-          </section>
+        {/* CTA */}
+        <section className="lm-panel lm-finale">
+          <h2>{t.ctaTitle}</h2>
+          <p>{t.ctaDescription}</p>
+          <a href={repoUrl} className="lm-btn lm-btn--white">
+            {t.ctaGithub}
+          </a>
+        </section>
+      </main>
 
-          <footer className="lm-footer">
+      <footer className="lm-footer">
+        <div className="lm-footer-inner">
+          <div className="lm-footer-main">
+            <div>
+              <img
+                src={asset("images/lamassu-full-white.svg")}
+                width="216"
+                height="39"
+                alt="Lamassu IoT"
+              />
+              <p className="lm-footer-tagline">{t.footerTagline}</p>
+              <p className="lm-footer-principle">{t.footerPrinciple}</p>
+            </div>
+            <nav aria-label={t.footerDocs}>
+              <h2>{t.footerDocs}</h2>
+              <Link to={sectionHrefs[locale][0]}>{t.navLinks[0]}</Link>
+              <Link to={sectionHrefs[locale][1]}>{t.navLinks[1]}</Link>
+              <Link to={docsPath("api-reference/ca")}>{t.navLinks[2]}</Link>
+            </nav>
+            <nav aria-label={t.footerProject}>
+              <h2>{t.footerProject}</h2>
+              <a href={SITE_URL}>{t.footerWebsite}</a>
+              <a href="https://github.com/lamassuiot">{t.footerSource}</a>
+            </nav>
+          </div>
+          <p className="lm-footer-bottom">
             © {new Date().getFullYear()} Lamassu IoT.
-          </footer>
+          </p>
         </div>
-      </div>
+      </footer>
     </div>
   );
 }
+
 const WAVE_TONES = ["reg", "pqc"];
 
 const HOME_CSS = `
-.lm-home {
-  --lm-bg: #f4f6fa;
+/* Values mirror the landing's design tokens (landing repo:
+   src/styles/landing-tokens.css). Keep both in sync. */
+.lm-root {
+  --lm-bg: #ffffff;
   --lm-surface: #ffffff;
-  --lm-surface-soft: #f6f8fd;
-  --lm-border: #d8deeb;
-  --lm-title: #0f1728;
-  --lm-text: #36455f;
-  --lm-muted: #5f6e8c;
+  --lm-surface-soft: #f5f7fc;
+  --lm-border: #e2e7f1;
+  --lm-title: #0d1424;
+  --lm-text: #3d4a63;
+  --lm-muted: #66738f;
   --lm-accent: #405fff;
-  --lm-accent-hover: #334ffc;
-  --lm-accent-text: #ffffff;
-  --lm-dots: rgba(37, 55, 95, 0.34);
+  --lm-grad: linear-gradient(120deg, #5a1ff0 0%, #4d41f6 30%, #3d78f6 64%, #4ac2f5 100%);
+  --lm-grad-mark: linear-gradient(95deg, #00e5ff 0%, #7dfbd8 40%, #fffbd1 75%, #ffffff 100%);
+  --lm-width: min(1640px, calc(100% - clamp(48px, 6vw, 160px)));
+  /* The shared top bar reads the docs theme; retint it for this page only. */
+  --color-fd-background: var(--lm-bg);
+  --color-fd-foreground: var(--lm-title);
+  --color-fd-border: var(--lm-border);
+  --color-fd-muted-foreground: var(--lm-muted);
   background: var(--lm-bg);
   color: var(--lm-text);
   font-family: 'Manrope', sans-serif;
-  flex: 1;
 }
-.dark .lm-home {
+.dark .lm-root {
   --lm-bg: #09111f;
-  --lm-surface: #10192c;
-  --lm-surface-soft: #15233a;
-  --lm-border: #243550;
+  --lm-surface: #0f1829;
+  --lm-surface-soft: #142036;
+  --lm-border: #223250;
   --lm-title: #edf3ff;
   --lm-text: #bcc9df;
   --lm-muted: #8fa1c3;
   --lm-accent: #7e9cff;
-  --lm-accent-hover: #95adff;
-  --lm-accent-text: #08101e;
-  --lm-dots: rgba(143, 165, 228, 0.38);
 }
-.lm-home { position: relative; overflow-x: clip; }
-.lm-home::before {
+.lm-root #nd-subnav { color: var(--lm-title); }
+.lm-root #nd-subnav [data-header-body] { border-bottom-color: transparent; }
+.lm-home { flex: 1; overflow-x: clip; }
+
+/* Gradient panels: hero and closing call to action */
+.lm-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 0 10px;
+  border-radius: 22px;
+  background: var(--lm-grad);
+  color: #ffffff;
+}
+.lm-panel::before {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: -1;
   pointer-events: none;
-  background-image: radial-gradient(circle, var(--lm-dots) 1px, transparent 1px);
-  background-size: 16px 16px;
-  opacity: 0.3;
-  mask-image: linear-gradient(180deg, rgba(0,0,0,.72) 0%, rgba(0,0,0,.24) 48%, transparent 84%);
-}
-.lm-page {
-  width: min(1360px, calc(100% - 48px));
-  margin: 0 auto;
-  position: relative;
-  z-index: 1;
+  background: radial-gradient(circle, rgba(255,255,255,.55) 1px, transparent 1.4px) 0 0 / 12px 12px;
+  opacity: 0.35;
+  mask-image: radial-gradient(80% 70% at 50% 20%, #000 0%, transparent 100%);
 }
 
-.lm-kicker {
-  margin: 0;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--lm-muted);
-}
-
-.lm-hero {
-  padding: 72px 0 56px;
+/* Hero and card spacing follow the viewport height so that, on desktop, the
+   three cards are fully visible without scrolling. */
+.lm-hero { padding: clamp(28px, 5vh, 72px) 0; }
+.lm-hero-inner {
+  width: var(--lm-width);
+  margin-inline: auto;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   gap: 56px;
   align-items: center;
 }
-.lm-hero-copy { display: grid; gap: 16px; }
+.lm-hero-copy { display: grid; gap: 20px; }
 .lm-hero h1 {
   margin: 0;
-  color: var(--lm-title);
-  font-size: clamp(38px, 6vw, 72px);
-  font-weight: 800;
-  line-height: 1.02;
-  letter-spacing: -0.03em;
+  font-size: clamp(38px, 4vw, 58px);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.042em;
+  text-wrap: balance;
+}
+.lm-mark {
+  color: transparent;
+  background: var(--lm-grad-mark);
+  -webkit-background-clip: text;
+  background-clip: text;
 }
 .lm-lead {
   margin: 0;
-  font-size: clamp(17px, 2.2vw, 21px);
-  line-height: 1.5;
+  max-width: 56ch;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: clamp(17px, 1.6vw, 19px);
+  line-height: 1.6;
+  text-wrap: pretty;
 }
-.lm-actions { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 10px; }
+.lm-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .lm-btn {
   display: inline-flex;
   align-items: center;
-  text-decoration: none;
-  border: 1px solid var(--lm-border);
-  background: var(--lm-surface);
-  color: var(--lm-title);
-  border-radius: 8px;
-  padding: 10px 14px;
-  font-size: 14px;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 14.5px;
   font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
   white-space: nowrap;
   transition: border-color .15s ease, background-color .15s ease;
 }
-.lm-btn:hover { border-color: var(--lm-muted); }
-.lm-btn-primary {
-  background: var(--lm-accent);
-  border-color: transparent;
-  color: var(--lm-accent-text);
-}
-.lm-btn-primary:hover { background: var(--lm-accent-hover); border-color: transparent; }
+.lm-btn::before { content: '›' / ''; font-size: 18px; line-height: 1; opacity: 0.7; }
+.lm-btn--white { background: #ffffff; color: #2335c9; }
+.lm-btn--white:hover { background: #eef2ff; }
+.lm-btn--outline { border-color: rgba(255,255,255,.5); background: rgba(255,255,255,.06); color: #ffffff; }
+.lm-btn--outline:hover { border-color: #ffffff; background: rgba(255,255,255,.12); }
+.lm-panel a:focus-visible { outline: 2px solid #ffffff; outline-offset: 4px; }
+.lm-wave:focus-visible { outline: 2px solid var(--lm-accent); outline-offset: 4px; }
 
 .lm-console {
   border: 1px solid var(--lm-border);
   border-radius: 12px;
   background: var(--lm-surface);
   overflow: hidden;
-  box-shadow: 0 24px 60px -30px rgba(20, 40, 100, 0.35);
+  box-shadow: 0 24px 60px -28px rgba(4, 10, 30, 0.55);
 }
 .lm-console-head {
   display: flex;
@@ -453,7 +512,7 @@ const HOME_CSS = `
   padding: 20px 20px 22px;
   font-family: 'JetBrains Mono', monospace;
   font-size: 12.5px;
-  line-height: 1.85;
+  line-height: 1.7;
   color: var(--lm-title);
   overflow-x: auto;
 }
@@ -478,25 +537,25 @@ const HOME_CSS = `
 }
 @keyframes lm-blink { 50% { opacity: 0; } }
 
-.lm-section { padding-top: 108px; }
-.lm-hero + .lm-section { padding-top: 24px; }
-.lm-section h2 {
-  margin: 8px 0 0;
-  color: var(--lm-title);
-  font-size: clamp(28px, 5vw, 48px);
-  font-weight: 800;
-  line-height: 1.08;
-  letter-spacing: -0.03em;
+/* Open canvas between the panels */
+.lm-section {
+  width: var(--lm-width);
+  margin-inline: auto;
+  padding: clamp(24px, 4vh, 64px) 0 96px;
 }
-.lm-section-lead {
-  margin: 12px 0 0;
-  max-width: 640px;
-  font-size: 17px;
-  line-height: 1.56;
+.lm-section h2 {
+  margin: 0;
+  color: var(--lm-title);
+  font-size: clamp(30px, 2.8vw, 40px);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .lm-waves {
-  margin-top: 32px;
+  margin-top: clamp(20px, 3vh, 40px);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
@@ -558,24 +617,68 @@ const HOME_CSS = `
 .lm-wave:hover .lm-wave-cta svg { transform: translateX(3px); }
 
 
-
-.lm-footer {
-  margin-top: 72px;
-  padding: 24px 0 40px;
-  border-top: 1px solid var(--lm-border);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
-  color: var(--lm-muted);
+.lm-finale { padding: 80px 24px; text-align: center; }
+.lm-finale h2 {
+  max-width: 22ch;
+  margin: 0 auto;
+  font-size: clamp(30px, 4vw, 52px);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
 }
+.lm-finale p { max-width: 54ch; margin: 20px auto 28px; font-size: 18px; line-height: 1.6; text-wrap: pretty; }
 
-@media (max-width: 1024px) {
-  .lm-hero { grid-template-columns: 1fr; gap: 40px; }
-  .lm-waves { grid-template-columns: 1fr; }
+.lm-footer { margin-top: 10px; background: #060914; color: #a4adbe; font-size: 14px; }
+.lm-footer-inner { width: var(--lm-width); margin-inline: auto; padding-top: 72px; }
+.lm-footer-main { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 48px; }
+.lm-footer p { margin: 0; }
+.lm-footer .lm-footer-tagline { max-width: 26ch; margin-top: 24px; color: #e2e6ef; font-size: 18px; line-height: 1.55; }
+.lm-footer .lm-footer-principle { margin-top: 18px; font-size: 13px; }
+.lm-footer nav { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.lm-footer h2 { margin: 5px 0 8px; color: #e2e6ef; font-size: 14px; font-weight: 600; }
+.lm-footer a { color: inherit; text-decoration: none; text-underline-offset: 4px; transition: color .15s ease; }
+.lm-footer a:hover { color: #ffffff; text-decoration: underline; }
+.lm-footer a:focus-visible { outline: 2px solid #7e9cff; outline-offset: 6px; border-radius: 2px; }
+.lm-footer .lm-footer-bottom { margin-top: 64px; padding-block: 26px; border-top: 1px solid #223250; font-size: 13px; }
+
+/* Keep the mark above the title line once cards get narrow */
+@media (max-width: 1380px) {
+  .lm-wave-mark { top: 16px; width: 46px; height: 46px; }
+  .lm-wave-mark--svg svg { width: 38px !important; height: 38px !important; }
+}
+/* Laptop-height windows: tighten the hero so the cards still fit */
+@media (min-width: 1101px) and (max-height: 880px) {
+  .lm-hero { padding: 4.4vh 0; }
+  .lm-hero-copy { gap: 16px; }
+  .lm-hero h1 { font-size: clamp(38px, 3.6vw, 50px); }
+  .lm-lead { font-size: 16px; }
+  .lm-console-head { padding-block: 9px; }
+  .lm-console-body { padding: 12px 18px 14px; font-size: 11.5px; line-height: 1.55; }
+  .lm-c-gap { margin-top: 6px; }
+  .lm-section { padding-top: 24px; }
+  .lm-section h2 { font-size: 28px; }
+  .lm-waves { margin-top: 16px; }
+  .lm-wave { padding: 20px 26px; gap: 6px; }
+  .lm-wave-mark { top: 14px; }
+}
+@media (max-width: 1100px) {
+  .lm-hero-inner { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .lm-waves { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
-  .lm-page { width: calc(100% - 32px); }
-  .lm-hero { padding-top: 48px; }
-  .lm-section { padding-top: 72px; }
-  .lm-hero + .lm-section { padding-top: 16px; }
+  .lm-root { --lm-width: calc(100% - 32px); }
+  .lm-hero-inner { width: calc(100% - 40px); }
+  .lm-hero { padding-block: 40px; }
+  .lm-section { padding: 48px 0 72px; }
+  .lm-finale { padding-block: 64px; }
+  .lm-footer-inner { padding-top: 48px; }
+  .lm-footer-main { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 24px; }
+  .lm-footer-main > div { grid-column: 1 / -1; }
+  .lm-footer .lm-footer-bottom { margin-top: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lm-c-cursor { animation: none; }
+  .lm-wave, .lm-wave-cta svg { transition: none; }
 }
 `;

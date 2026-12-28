@@ -141,6 +141,12 @@ Los clientes internos de Lamassu — la conexión con el motor de Vault, las lla
 
 El transporte predeterminado de estos clientes acota el timeout de conexión (30 segundos), el handshake TLS (10 segundos) y la reutilización de conexiones inactivas (90 segundos), de modo que una dependencia inalcanzable falla rápido en lugar de bloquearse; estos valores son los predeterminados del transporte de Go, no configuración de Lamassu. HTTP/2 se negocia cuando el otro extremo lo soporta. El conector del motor de autorización mantiene su propio transporte sin estos timeouts de conexión ni de handshake TLS; solo su timeout global de petición de 30 segundos acota cada llamada.
 
+El acceso dentro del clúster está restringido por defecto [#el-acceso-dentro-del-clúster-está-restringido-por-defecto]
+
+El chart de Helm renderiza por defecto NetworkPolicies de solo ingress para sus servicios, de modo que los clientes dentro del clúster ya no pueden alcanzar los servicios de Lamassu directamente. El ingress queda restringido a una lista de permitidos con los clientes necesarios, entre ellos el data plane del Gateway de Envoy — los pods con la etiqueta `gateway.envoyproxy.io/owning-gateway-name: <release>-lamassu-gateway` en el namespace definido por `networkPolicy.envoyNamespace` (por defecto `envoy-gateway-system`) — y el hook de test de Helm (para los servicios que comprueba).
+
+Si un pod no consigue alcanzar un servicio de Lamassu, la causa probable es este aislamiento y no un fallo del servicio. Enruta la llamada por el Gateway, añade una NetworkPolicy aditiva que permita al cliente, o define `networkPolicy.enabled: false` en los values del chart. Las políticas exigen una CNI que aplique Kubernetes NetworkPolicy, incluidas las health probes de nodo a pod. Consulta [Aislamiento de red con NetworkPolicy](/docs/deployment/self-hosted/helm#aislamiento-de-red-con-networkpolicy) para ver la lista completa de permitidos.
+
 Verifica la ruta de tráfico [#verifica-la-ruta-de-tráfico]
 
 ```bash

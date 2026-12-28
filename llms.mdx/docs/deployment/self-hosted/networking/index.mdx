@@ -141,6 +141,12 @@ Internal Lamassu clients — the Vault engine connection, service-to-service cal
 
 The default transport of these clients bounds the dial timeout (30 seconds), the TLS handshake (10 seconds) and idle connection reuse (90 seconds) so an unreachable dependency fails fast instead of hanging; these values are Go transport defaults, not Lamassu settings. HTTP/2 is negotiated when the peer supports it. The authorization-engine connector keeps its own transport without these dial and handshake timeouts; only its overall 30-second request timeout bounds each call.
 
+In-cluster access is restricted by default [#in-cluster-access-is-restricted-by-default]
+
+The Helm chart renders ingress-only NetworkPolicies for its services by default, so in-cluster callers can no longer reach Lamassu services directly. Ingress is restricted to an allow-list of required callers, including the Envoy gateway data plane — pods labeled `gateway.envoyproxy.io/owning-gateway-name: <release>-lamassu-gateway` in the namespace set by `networkPolicy.envoyNamespace` (default `envoy-gateway-system`) — and the Helm test hook (for the services it checks).
+
+If a pod fails to reach a Lamassu service, the likely cause is this isolation rather than a service fault. Route the call through the Gateway, add an additive NetworkPolicy that allows the caller, or set `networkPolicy.enabled: false` in the chart values. The policies require a CNI that enforces Kubernetes NetworkPolicy, including node-to-pod health probes. See [Network policy isolation](/docs/deployment/self-hosted/helm#network-policy-isolation) for the full allow-list.
+
 Verify the traffic path [#verify-the-traffic-path]
 
 ```bash

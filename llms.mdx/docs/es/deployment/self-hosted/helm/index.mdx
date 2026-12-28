@@ -341,7 +341,7 @@ Para habilitar el terminal se requiere la autorización externa: define `auth.ex
 
 Solo las identidades que tengan concedida la política precargada "Terminal Network" pueden abrir sesiones de terminal. Consulta [Control de acceso](/docs/platform/administration/access-control) para saber cómo se asignan las políticas.
 
-Ten en cuenta que, incluso con el terminal habilitado, los pods dentro del clúster pueden seguir llegando directamente al servicio de la UI salvo que las network policies restrinjan ese acceso: la autorización externa se aplica al tráfico que entra por el Gateway.
+Ten en cuenta que, incluso con el terminal habilitado, los pods dentro del clúster no pueden llegar directamente al servicio de la UI: las NetworkPolicies del chart bloquean por defecto el acceso directo dentro del clúster a la UI — y a todos los demás servicios gestionados por el chart —; solo el data plane del Gateway de Envoy y el hook de test de Helm pueden alcanzarla. La autorización externa sigue aplicándose al tráfico que entra por el Gateway. Consulta [Aislamiento de red con NetworkPolicy](#aislamiento-de-red-con-networkpolicy).
 
 3. Instala Lamassu [#3-instala-lamassu]
 
@@ -378,6 +378,38 @@ helm test lamassu -n lamassu --logs
 El Gateway debe mostrar `PROGRAMMED=True`. Si está programado pero no tiene una dirección utilizable, continúa con [Expón el Gateway](/docs/deployment/self-hosted/networking).
 
 El test de Helm comprueba los endpoints de salud de CA, DMS Manager, Device Manager y VA, y verifica la respuesta de la UI.
+
+Aislamiento de red con NetworkPolicy [#aislamiento-de-red-con-networkpolicy]
+
+Por defecto, el chart aísla sus cargas de trabajo. Con `networkPolicy.enabled: true` — el valor por defecto, junto con `networkPolicy.envoyNamespace: envoy-gateway-system` — el chart renderiza una `NetworkPolicy` de solo ingress por cada Service gestionado por el chart: 9 políticas con los valores por defecto, u 8 cuando `services.wfx.enabled: false`. Cada política se denomina `<release>-lamassu-<component>-network-policy` y solo permite tráfico entrante; el chart no renderiza políticas de egress. Los selectores combinan el release y la carga de trabajo, por lo que dos releases de Lamassu en el mismo namespace no se conceden acceso entre sí.
+
+| Servicio       | Clientes permitidos                                                                                   |
+| -------------- | ----------------------------------------------------------------------------------------------------- |
+| ca             | dms-manager, device-manager, va, el hook de test de Helm, el Gateway de Envoy, los conectores AWS IoT |
+| kms            | ca, va, el Gateway de Envoy                                                                           |
+| va             | el hook de test de Helm, el Gateway de Envoy                                                          |
+| ui             | el hook de test de Helm, el Gateway de Envoy                                                          |
+| alerts         | el Gateway de Envoy                                                                                   |
+| device-manager | dms-manager, el hook de test de Helm, el Gateway de Envoy, los conectores AWS IoT                     |
+| dms-manager    | el hook de test de Helm, el Gateway de Envoy, los conectores AWS IoT                                  |
+| authz          | alerts, ca, device-manager, dms-manager, kms, va, el Gateway de Envoy                                 |
+| wfx            | el Gateway de Envoy, en sus dos puertos de listener                                                   |
+
+Todas las reglas son TCP sobre el puerto efectivo del servicio — `8085` por defecto, más los dos puertos de listener de WFX, `services.wfx.clientPort` (por defecto `9080`) y `services.wfx.managementPort` (por defecto `9081`). Las sobrescrituras de puerto como `services.ca.port` se trasladan a las políticas renderizadas. Las reglas de Envoy permiten los pods del data plane del Gateway de Envoy de este release en el namespace definido por `networkPolicy.envoyNamespace`, y cada entrada de `services.connectors` con `type: awsiot` añade la etiqueta de cliente `aws-connector-<id>` — la clave del conector sin el prefijo literal `aws.` — a las políticas de ca, device-manager y dms-manager.
+
+Ten en cuenta tres advertencias:
+
+* El clúster debe usar una CNI que aplique Kubernetes NetworkPolicy; de lo contrario, las políticas no tienen efecto.
+* Las políticas son aditivas: otras políticas del namespace pueden conceder acceso adicional, pero ninguna puede revocar el que estas conceden.
+* Las health probes se originan en el nodo, no en un pod; comprueba que la CNI permite las sondas de nodo a pod.
+
+Comprueba las políticas con `kubectl get networkpolicy -n <namespace>`; el test de Helm sigue pasando porque el hook de test está en la lista de permitidos.
+
+<Callout type="warn" title="El upgrade corta a los clientes directos fuera de la lista">
+  Al actualizar a esta versión del chart, los clientes que no estén en la lista de permitidos dejan de alcanzar los servicios directamente en cuanto se aplica el upgrade. Enruta su tráfico por el Gateway o añade una NetworkPolicy aditiva antes de actualizar. Usa `networkPolicy.enabled: false` solo como vía de compatibilidad — elimina todas las NetworkPolicies renderizadas y restaura el ingress sin restricciones — y aplica el mismo valor en `helm install` y `helm upgrade`; el chart no infiere un valor por defecto según el ciclo de vida.
+</Callout>
+
+El `charts/lamassu/README.md` del repositorio Helm documenta el aislamiento con NetworkPolicy.
 
 Actualiza Lamassu [#actualiza-lamassu]
 

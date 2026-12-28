@@ -26,7 +26,7 @@ Estos cambios afectan a cómo se despliega Lamassu, dónde guarda sus datos y c�
 
 Al actualizar una release de Helm se ejecutan varias migraciones sin intervención:
 
-- Antes de que arranque ningún servicio, el job de preinstalación y preactualización del chart prepara PostgreSQL. Crea las bases `pki`, `authz` y `wfx` si no existen, crea un esquema por servicio dentro de `pki` e importa cada base de datos por servicio de 3.8.0 en su esquema. Cada importación se ejecuta en una única transacción, de modo que una importación fallida no deja un esquema a medias y un reintento del job vuelve a importar. Después, el job ejecuta las migraciones de base de datos de cada esquema, migra `authz`, precarga sus políticas y da de alta los principales de `services.authz.bootstrap`. Es idempotente y necesita un rol de PostgreSQL con permiso para crear bases de datos y esquemas, como se describe en [Instalar con Helm](/docs/deployment/self-hosted/helm#antes-de-comenzar).
+- Antes de que arranque ningún servicio, el job de preinstalación y preactualización del chart prepara PostgreSQL. Crea las bases `pki`, `authz` y `wfx` si no existen, crea un esquema por servicio dentro de `pki` e importa cada base de datos por servicio de 3.8.0 en su esquema. Cada importación se ejecuta en una única transacción, de modo que una importación fallida no deja un esquema a medias y un reintento del job vuelve a importar. Tras una importación correcta el esquema ya existe, así que las ejecuciones posteriores del job la saltan y lo dejan intacto — las escrituras confirmadas después de la instantánea no se reconcilian al volver a ejecutar el job, y por eso los escritores heredados deben detenerse antes de actualizar (consulta la [ventana de mantenimiento](#ventana-de-mantenimiento) de la guía de migración). Después, el job ejecuta las migraciones de base de datos de cada esquema, migra `authz`, precarga sus políticas y da de alta los principales de `services.authz.bootstrap`. Es idempotente y necesita un rol de PostgreSQL con permiso para crear bases de datos y esquemas, como se describe en [Instalar con Helm](/docs/deployment/self-hosted/helm#antes-de-comenzar).
 - La configuración almacenada de los DMS se reescribe al formato de 4.0.0, y los eventos históricos de los dispositivos se transforman al nuevo almacenamiento.
 - La migración del KMS elimina los metadatos de clave obsoletos `lamassu.io/kms/binded-resources`, los alias iguales a un ID de clave existente o con forma de UUID o de 64 dígitos hexadecimales (consulta [Alias de claves del KMS en conflicto](#alias-de-claves-del-kms-en-conflicto)), y las claves que duplican una clave pública ya registrada en el mismo motor, con un `NOTICE` que nombra cada clave eliminada; aborta cuando no puede consolidarlas de forma segura (consulta [Consolidación en PostgreSQL](#consolidación-en-postgresql)). La migración de la VA convierte cada rol de VA en los ajustes de CRL de su CA y resuelve su firmante de CRL (consulta [Migración de los ajustes de CRL](#migración-de-los-ajustes-de-crl)).
 - Si se activa `migrations.caToKms.enabled`, un hook de preactualización registra en el KMS las claves de CA heredadas.
@@ -301,9 +301,54 @@ Los certificados que sí llevan endpoints siguen comprobándose con rigor: los e
 
 La actualización sigue un orden fijo: preparar los datos y los values, ejecutar `helm upgrade` y después copiar los datos del KMS y la VA a los volúmenes nuevos. La copia debe hacerse después de la actualización, porque los StatefulSets y PVC de destino no existen antes. Si no estás actualizando una release existente, ve directamente a [Instalar con Helm](/docs/deployment/self-hosted/helm).
 
+<span id="ventana-de-mantenimiento" />
+
+### Ventana de mantenimiento obligatoria: detén los escritores de las bases de datos heredadas
+
+La migración de la base de datos se ejecuta como hook de `pre-upgrade`: toma una instantánea `pg_dump` de cada base de datos por servicio de 3.8.0 y la importa en su esquema dentro de `pki`. Las escrituras que llegan a una base de datos heredada después de la instantánea no forman parte de la importación, así que completa esta ventana antes de ejecutar `helm upgrade`:
+
+1. **Pausa las escrituras entrantes y drena el trabajo en curso.** Detén o bloquea el tráfico de clientes que pueda crear o actualizar datos de la PKI, y espera a que terminen las peticiones que ya se están procesando. Bloquear el ingress por sí solo no basta: los jobs en segundo plano, los consumidores de colas, las tareas programadas y otros clientes que no pasan por el ingress también pueden escribir.
+2. **Detén todos los escritores de las bases de datos heredadas que se integran en `pki`.** En una instalación 3.8.0 por defecto, las cargas del chart usan nombres de recursos heredados como `ca`, `device-manager`, `dms-manager`, `alerts`, `va` y `kms`; detén solo las cargas presentes en tu instalación. WFX conserva su propia base de datos, que este hook no migra, así que no hace falta detenerlo para este corte salvo que pueda provocar escrituras a través de uno de los servicios migrados; pausa esas interacciones en el punto 1 si procede. Por ejemplo:
+
+```bash
+export NAMESPACE=lamassu   # tu namespace de 3.8.0
+export RELEASE=lamassu     # el nombre de tu release de Helm
+
+# reduce las cargas heredadas gestionadas por el chart que existan en esta instalación
+kubectl scale deployment -n "$NAMESPACE" \
+  ca device-manager dms-manager alerts --replicas=0
+kubectl scale statefulset -n "$NAMESPACE" \
+  va kms --replicas=0
+```
+
+Deja PostgreSQL en marcha y accesible: el job de migración lo necesita. Antes de continuar, impide que un HPA, otro autoscaler o la reconciliación de GitOps vuelvan a escalar estas cargas o las recreen.
+
+3. **Comprueba que los escritores han terminado.** Revisa cada componente que hayas detenido y confirma que no quedan pods escritores. Las comprobaciones usan los nombres fijos de cargas y pods de 3.8, así que no dependen del esquema de etiquetas de 4.0; quita de las órdenes cualquier recurso listado que no forme parte de tu instalación:
+
+```bash
+kubectl get deployment -n "$NAMESPACE" \
+  ca device-manager dms-manager alerts \
+  -o custom-columns=NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas
+kubectl get statefulset -n "$NAMESPACE" \
+  va kms \
+  -o custom-columns=NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas
+
+# esto no debe imprimir pods escritores de aplicación tras la reducción
+kubectl get pods -n "$NAMESPACE" --no-headers |
+  grep -E '^(ca|device-manager|dms-manager|alerts|va|kms)-' || true
+```
+
+Las filas de Deployment y StatefulSet deben mostrar `DESIRED` como `0` y `READY` como `0` o `<none>` — `kubectl` imprime `<none>` cuando el campo vacío `status.readyReplicas` se omite —, y la comprobación de pods no debe devolver ninguna fila. No continúes mientras siga habiendo un pod escritor en `Running` o mientras un autoscaler o un controlador de GitOps esté recreando uno. PostgreSQL debe seguir disponible; estas comprobaciones se aplican a los escritores de la aplicación, no a la base de datos.
+
+4. **Ejecuta la actualización con los escritores aún detenidos.** Lanza `helm upgrade` solo después de pasar las comprobaciones, y deja los escritores heredados detenidos mientras corre el job de migración y hasta que verifiques los servicios de 4.0.0. Restablece el tráfico solo cuando esas comprobaciones tengan éxito.
+
+Si la actualización falla, mantén el tráfico pausado y evalúa el estado de la migración y del rollback antes de reanudar los escritores heredados o los de 4.0. No des por hecho que volver a ejecutar la importación reconcilie las escrituras confirmadas después de la instantánea de una base de datos heredada: los esquemas que ya existen se saltan.
+
+Esta ventana de mantenimiento es independiente del [paso 4](#paso-4-migra-los-datos-del-kms-y-la-va), que copia los datos del KMS y la VA y tiene su propia reducción: detener los escritores de la base de datos protege la instantánea y el corte de migración; no sustituye a reducir el KMS y la VA al copiar sus datos de PVC posteriores a la actualización.
+
 ### Paso 1: Prepara
 
-1. Haz una copia de seguridad verificable de PostgreSQL y del almacenamiento de objetos de las CRLs — el bucket de la VA, o el volumen local que contiene las CRLs — y programa una parada de servicio. La actualización mueve los datos de todos los servicios a `pki`, y la migración de la VA es irreversible: volver a 3.8.0 requiere ambas copias (consulta [Migración de los ajustes de CRL](#migración-de-los-ajustes-de-crl)).
+1. Haz una copia de seguridad verificable de PostgreSQL y del almacenamiento de objetos de las CRLs — el bucket de la VA, o el volumen local que contiene las CRLs — y programa una parada de servicio, planificando la [ventana de mantenimiento](#ventana-de-mantenimiento) que debe completarse antes de la actualización. La actualización mueve los datos de todos los servicios a `pki`, y la migración de la VA es irreversible: volver a 3.8.0 requiere ambas copias (consulta [Migración de los ajustes de CRL](#migración-de-los-ajustes-de-crl)).
 2. Si el despliegue usa SQLite, `couch_db` o `dynamo_db`, pásalo antes a PostgreSQL.
 3. Resuelve los IDs de CA duplicados y rellena `engine_id` en `kms_keys`, como se describe en [Consolidación en PostgreSQL](#consolidación-en-postgresql).
 4. Opcionalmente, ejecuta la [comprobación previa a la actualización](#comprobación-previa-a-la-actualización) sobre los datos de 3.8.0 consolidados antes de aplicar las migraciones.
@@ -481,9 +526,9 @@ helm upgrade --install "$RELEASE" lamassu/lamassu \
   --wait
 ```
 
-Helm ejecuta los hooks de preactualización —la migración de CA a KMS si está activada y el job de base de datos— antes de aplicar ninguna carga, así que los servicios nunca arrancan contra una base de datos sin preparar. Si la validación rechaza values desconocidos, corrige el archivo y vuelve a ejecutar.
+Helm ejecuta los hooks de preactualización —la migración de CA a KMS si está activada y el job de base de datos— antes de aplicar ninguna carga, así que los servicios nunca arrancan contra una base de datos sin preparar. Si la validación rechaza values desconocidos, corrige el archivo y vuelve a ejecutar. Ejecuta la actualización solo con los escritores heredados detenidos como se describe en la [ventana de mantenimiento](#ventana-de-mantenimiento), y déjalos detenidos hasta que verifiques la actualización.
 
-Si el despliegue usa almacenamiento local en el KMS o la VA, esos pods fallan hasta que completes el paso 4, así que `--wait` no puede terminar bien: Helm espera a que estén listos, agota el tiempo, sale con error y marca la release como `failed`. Para entonces los hooks ya se han ejecutado y se han aplicado todos los manifiestos, incluidos los nuevos StatefulSets y sus PVC. Sin `--atomic`, Helm no revierte nada. Continúa con el paso 4 y después vuelve a lanzar el mismo comando `helm upgrade` para que termine y Helm registre la release como `deployed`. Los dos hooks son idempotentes, así que es seguro volver a ejecutarlos.
+Si el despliegue usa almacenamiento local en el KMS o la VA, esos pods fallan hasta que completes el paso 4, así que `--wait` no puede terminar bien: Helm espera a que estén listos, agota el tiempo, sale con error y marca la release como `failed`. Para entonces los hooks ya se han ejecutado y se han aplicado todos los manifiestos, incluidos los nuevos StatefulSets y sus PVC. Sin `--atomic`, Helm no revierte nada. Continúa con el paso 4 y después vuelve a lanzar el mismo comando `helm upgrade` para que termine y Helm registre la release como `deployed`. Los dos hooks son idempotentes, así que es seguro volver a ejecutarlos, pero la nueva ejecución no reconcilia las escrituras confirmadas después de la instantánea de una base de datos heredada (consulta la [ventana de mantenimiento](#ventana-de-mantenimiento)).
 
 ### Paso 4: Migra los datos del KMS y la VA
 

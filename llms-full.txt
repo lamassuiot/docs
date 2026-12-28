@@ -5241,7 +5241,7 @@ What the upgrade migrates automatically [#what-the-upgrade-migrates-automaticall
 
 Several migrations run without intervention when you upgrade a Helm release:
 
-* Before any service starts, the chart's pre-install/pre-upgrade job prepares PostgreSQL. It creates the `pki`, `authz` and `wfx` databases when they do not exist, creates one schema per service inside `pki`, and imports each 3.8.0 per-service database into its schema. Each import runs as a single transaction, so a failed import leaves no partial schema and a retried job imports again. The job then runs the database migrations for every schema, migrates `authz`, preloads its policies and seeds the `services.authz.bootstrap` principals. It is idempotent and requires a PostgreSQL role allowed to create databases and schemas, as described in [Install with Helm](/docs/deployment/self-hosted/helm#before-you-begin).
+* Before any service starts, the chart's pre-install/pre-upgrade job prepares PostgreSQL. It creates the `pki`, `authz` and `wfx` databases when they do not exist, creates one schema per service inside `pki`, and imports each 3.8.0 per-service database into its schema. Each import runs as a single transaction, so a failed import leaves no partial schema and a retried job imports again. After a successful import the schema already exists, so later runs of the job skip the import and leave it untouched — writes committed after the snapshot was taken are not reconciled by rerunning the job, which is why the legacy writers must be stopped before upgrading (see the [maintenance window](#maintenance-window) in the migration guide). The job then runs the database migrations for every schema, migrates `authz`, preloads its policies and seeds the `services.authz.bootstrap` principals. It is idempotent and requires a PostgreSQL role allowed to create databases and schemas, as described in [Install with Helm](/docs/deployment/self-hosted/helm#before-you-begin).
 * Stored DMS configuration is rewritten to the 4.0.0 layout, and historical device events are transformed into the new store.
 * The KMS migration removes the stale `lamassu.io/kms/binded-resources` key metadata, the aliases that equal an existing key ID or are shaped like a UUID or like 64 hex digits (see [Conflicting KMS key aliases](#conflicting-kms-key-aliases)), and the keys that duplicate a public key already registered in the same engine, with a `NOTICE` naming each removed key; it aborts when it cannot consolidate them safely (see [PostgreSQL consolidation](#postgresql-consolidation)). The VA migration turns each VA role into the CRL settings of its CA and resolves its CRL signer (see [CRL settings migration](#crl-settings-migration)).
 * When `migrations.caToKms.enabled` is set, a pre-upgrade hook registers legacy CA keys in the KMS.
@@ -5514,9 +5514,54 @@ Helm migration guide [#helm-migration-guide]
 
 The upgrade runs in a fixed order: prepare the data and values, run `helm upgrade`, then copy the KMS and VA data into the new volumes. The copy must run after the upgrade, because the destination StatefulSets and PVCs do not exist before it. If you are not upgrading an existing release, go straight to [Install with Helm](/docs/deployment/self-hosted/helm).
 
+<span id="maintenance-window" />
+
+Required maintenance window: stop legacy database writers [#required-maintenance-window-stop-legacy-database-writers]
+
+The database migration runs as a `pre-upgrade` hook: it takes a `pg_dump` snapshot of each legacy per-service database and imports it into its schema inside `pki`. Writes that reach a legacy database after the snapshot are not part of the import, so complete this window before running `helm upgrade`:
+
+1. **Pause incoming writes and drain in-flight work.** Stop or block client traffic that can create or update PKI data, and wait for requests already being processed to finish. Blocking ingress alone is not enough: background jobs, queue consumers, scheduled tasks and other non-ingress clients can also write.
+2. **Stop every writer to the legacy databases being folded into `pki`.** On a default 3.8.0 install the chart workloads use legacy resource names such as `ca`, `device-manager`, `dms-manager`, `alerts`, `va` and `kms`; stop only the workloads present in your installation. WFX keeps its own database, which this hook does not migrate, so it need not be stopped for this cutover unless it can trigger writes through one of the migrated services; pause those interactions as part of step 1 if applicable. For example:
+
+```bash
+export NAMESPACE=lamassu   # your 3.8.0 namespace
+export RELEASE=lamassu     # your Helm release name
+
+# scale down the chart-managed legacy writers that exist in this install
+kubectl scale deployment -n "$NAMESPACE" \
+  ca device-manager dms-manager alerts --replicas=0
+kubectl scale statefulset -n "$NAMESPACE" \
+  va kms --replicas=0
+```
+
+Keep PostgreSQL running and reachable: the migration Job needs it. Before continuing, prevent an HPA, another autoscaler or GitOps reconciliation from scaling these workloads back up or recreating them.
+
+3. **Verify the writers have terminated.** Check every component you stopped and confirm that no writer pods remain. The checks use the fixed 3.8 workload and pod names, so they do not depend on the 4.0 label scheme; remove any listed resource that is not part of your installation:
+
+```bash
+kubectl get deployment -n "$NAMESPACE" \
+  ca device-manager dms-manager alerts \
+  -o custom-columns=NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas
+kubectl get statefulset -n "$NAMESPACE" \
+  va kms \
+  -o custom-columns=NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas
+
+# this should print no application writer pods after scale-down
+kubectl get pods -n "$NAMESPACE" --no-headers |
+  grep -E '^(ca|device-manager|dms-manager|alerts|va|kms)-' || true
+```
+
+The Deployment and StatefulSet rows should show `DESIRED` as `0` and `READY` as `0` or `<none>` — `kubectl` prints `<none>` when the empty `status.readyReplicas` field is omitted — and the pod check should produce no matching rows. Do not proceed while a writer pod is still `Running` or while an autoscaler or GitOps controller is recreating one. PostgreSQL must remain available; these checks are for application writers, not the database.
+
+4. **Run the upgrade with the writers still stopped.** Start `helm upgrade` only after the checks pass, and keep the legacy writers stopped while the migration Job runs and until the 4.0.0 services are verified. Restore traffic only after those checks succeed.
+
+If the upgrade fails, keep traffic paused and assess the migration and rollback state before resuming either the legacy or the 4.0 writer set. Do not assume that rerunning the import reconciles writes committed after a legacy database's snapshot: schemas that already exist are skipped.
+
+This maintenance window is separate from [step 4](#step-4-migrate-the-kms-and-va-data), which copies the KMS and VA data and has its own scale-down: stopping database writers protects the migration snapshot and cutover; it does not replace scaling KMS or VA down while copying their post-upgrade PVC data.
+
 Step 1: Prepare [#step-1-prepare]
 
-1. Take a verifiable backup of PostgreSQL and of the CRL object storage — the VA bucket, or the local volume that holds the CRLs — and schedule downtime. The upgrade moves every service's data into `pki`, and the VA migration is irreversible: returning to 3.8.0 needs both backups (see [CRL settings migration](#crl-settings-migration)).
+1. Take a verifiable backup of PostgreSQL and of the CRL object storage — the VA bucket, or the local volume that holds the CRLs — and schedule downtime, planning the [maintenance window](#maintenance-window) that must complete before the upgrade. The upgrade moves every service's data into `pki`, and the VA migration is irreversible: returning to 3.8.0 needs both backups (see [CRL settings migration](#crl-settings-migration)).
 2. If the deployment runs on SQLite, `couch_db` or `dynamo_db`, move it to PostgreSQL first.
 3. Resolve duplicate CA IDs and backfill `engine_id` in `kms_keys`, as described in [PostgreSQL consolidation](#postgresql-consolidation).
 4. Optionally, run the [pre-upgrade check](#pre-upgrade-check) against the consolidated 3.8.0 data before applying the migrations.
@@ -5695,9 +5740,9 @@ helm upgrade --install "$RELEASE" lamassu/lamassu \
   --wait
 ```
 
-Helm runs the pre-upgrade hooks — the CA-to-KMS migration when enabled, and the database job — before applying any workload, so services never start against an unprepared database. If validation rejects unknown values, fix the values file and re-run.
+Helm runs the pre-upgrade hooks — the CA-to-KMS migration when enabled, and the database job — before applying any workload, so services never start against an unprepared database. If validation rejects unknown values, fix the values file and re-run. Run the upgrade only with the legacy writers stopped as described in the [maintenance window](#maintenance-window), and keep them stopped until the upgrade is verified.
 
-If the deployment uses local KMS or VA storage, those pods fail until you complete step 4, so `--wait` cannot succeed: Helm waits for them to become ready, times out, exits with an error and marks the release `failed`. The hooks have already run by then, and every manifest, including the new StatefulSets and their PVCs, has been applied. Helm does not roll anything back without `--atomic`. Continue with step 4, then re-run the same `helm upgrade` command so it completes and Helm records the release as `deployed`. Both hooks are idempotent, so they are safe to run again.
+If the deployment uses local KMS or VA storage, those pods fail until you complete step 4, so `--wait` cannot succeed: Helm waits for them to become ready, times out, exits with an error and marks the release `failed`. The hooks have already run by then, and every manifest, including the new StatefulSets and their PVCs, has been applied. Helm does not roll anything back without `--atomic`. Continue with step 4, then re-run the same `helm upgrade` command so it completes and Helm records the release as `deployed`. Both hooks are idempotent, so they are safe to run again, but rerunning does not reconcile writes committed after a legacy database's snapshot was taken (see the [maintenance window](#maintenance-window)).
 
 Step 4: Migrate the KMS and VA data [#step-4-migrate-the-kms-and-va-data]
 

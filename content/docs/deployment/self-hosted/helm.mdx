@@ -342,7 +342,7 @@ Enabling the terminal requires external authorization: set `auth.externalAuthori
 
 Only identities granted the preloaded "Terminal Network" policy can open terminal sessions. See [Access control](/docs/platform/administration/access-control) for how policies are assigned.
 
-Note that even with the terminal enabled, pods inside the cluster can still reach the UI service directly unless network policies restrict that access — the external authorization applies to traffic entering through the Gateway.
+Note that even with the terminal enabled, pods inside the cluster cannot reach the UI service directly: the chart's NetworkPolicies block direct in-cluster access to the UI — and to every other chart-managed service — by default; only the Envoy gateway data plane and the Helm test hook can reach it. The external authorization still applies to traffic entering through the Gateway. See [Network policy isolation](#network-policy-isolation).
 
 ## 3. Install Lamassu
 
@@ -379,6 +379,38 @@ helm test lamassu -n lamassu --logs
 The Gateway should report `PROGRAMMED=True`. If it is programmed but has no usable address, continue with [Expose the Gateway](/docs/deployment/self-hosted/networking).
 
 The Helm test checks the CA, DMS Manager, Device Manager and VA health endpoints and verifies the UI response.
+
+## Network policy isolation
+
+By default, the chart isolates its workloads. With `networkPolicy.enabled: true` — the default, together with `networkPolicy.envoyNamespace: envoy-gateway-system` — the chart renders one ingress-only `NetworkPolicy` per chart-managed Service: 9 policies with the defaults, 8 when `services.wfx.enabled: false`. Each policy is named `<release>-lamassu-<component>-network-policy` and only allows inbound traffic; the chart renders no egress policies. The selectors combine the release and the workload, so two Lamassu releases in the same namespace do not grant each other access.
+
+| Service | Allowed callers |
+|---|---|
+| ca | dms-manager, device-manager, va, the Helm test hook, the Envoy gateway, AWS IoT connectors |
+| kms | ca, va, the Envoy gateway |
+| va | the Helm test hook, the Envoy gateway |
+| ui | the Helm test hook, the Envoy gateway |
+| alerts | the Envoy gateway |
+| device-manager | dms-manager, the Helm test hook, the Envoy gateway, AWS IoT connectors |
+| dms-manager | the Helm test hook, the Envoy gateway, AWS IoT connectors |
+| authz | alerts, ca, device-manager, dms-manager, kms, va, the Envoy gateway |
+| wfx | the Envoy gateway, on its two listener ports |
+
+Every rule is TCP on the service's effective port — `8085` by default, plus the two WFX listener ports, `services.wfx.clientPort` (default `9080`) and `services.wfx.managementPort` (default `9081`). Port overrides such as `services.ca.port` flow into the rendered policies. The Envoy rules allow the release's Envoy Gateway data-plane pods in the namespace set by `networkPolicy.envoyNamespace`, and each `services.connectors` entry with `type: awsiot` adds the caller label `aws-connector-<id>` — the connector key with the literal `aws.` prefix stripped — to the ca, device-manager and dms-manager policies.
+
+Three caveats apply:
+
+- The cluster must use a CNI that enforces Kubernetes NetworkPolicy; otherwise the policies have no effect.
+- Policies are additive: other policies in the namespace can grant additional access, but none can revoke what these policies grant.
+- Health probes originate from the node, not from a pod; verify that the CNI permits node-to-pod probes.
+
+Verify the policies with `kubectl get networkpolicy -n <namespace>`; the Helm test keeps passing because the test hook is in the allow-list.
+
+<Callout type="warn" title="Upgrades cut off direct callers outside the allow-list">
+  When you upgrade to this chart version, callers that are not in the allow-list stop reaching the services directly as soon as the upgrade applies. Route them through the Gateway or add an additive NetworkPolicy before upgrading. Use `networkPolicy.enabled: false` only as a compatibility opt-out — it removes all rendered NetworkPolicies and restores unrestricted ingress — and apply the same value for `helm install` and `helm upgrade`; the chart does not infer a lifecycle-dependent default.
+</Callout>
+
+The `charts/lamassu/README.md` in the Helm repository documents the NetworkPolicy isolation.
 
 ## Upgrading Lamassu
 

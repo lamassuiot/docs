@@ -190,6 +190,12 @@ This example recognizes certificates whose CN starts with `factory-a-` and that 
 
 Use `any_from_ca` only when every identity issued by that CA should share the same permissions. If a CA issues certificates for different populations, separate access by serial or CN, or use different issuing CAs.
 
+## Kubernetes workload principals
+
+In the console's **Principals** list, a small Kubernetes logo appears in front of the principal's name when the principal's name or description is exactly `k8s:workload:<component>` — for example `k8s:workload:ca` or `k8s:workload:device-manager`. The marker is case-sensitive and admits no extra text, so `k8s:workload:CA` does not match. The icon shows the tooltip "Kubernetes workload", and on the principal's details page it also replaces the hero icon at the top left, for both OIDC and X.509 principals.
+
+The indicator is purely informational: it does not change what the principal can do, its permissions or any behavior.
+
 ## When several principals match
 
 A single credential can match more than one principal. It is common for a user to match a principal of their team and another of their operational function.
